@@ -17,6 +17,8 @@ import {
   Cable,
   Search,
   Radio,
+  BookOpen,
+  Grid,
 } from 'lucide-react';
 import { api, getStoredUser, type AuthUser } from './api/client';
 import type { OverviewResponse } from './types';
@@ -36,6 +38,7 @@ const GovernanceAdmin = lazy(() => import('./pages/GovernanceAdmin').then((m) =>
 const FloorSmeLab = lazy(() => import('./pages/FloorSmeLab').then((m) => ({ default: m.FloorSmeLab })));
 const IntegrationsOps = lazy(() => import('./pages/IntegrationsOps').then((m) => ({ default: m.IntegrationsOps })));
 const LiveTelemetry = lazy(() => import('./pages/LiveTelemetry').then((m) => ({ default: m.LiveTelemetry })));
+const DocsPortal = lazy(() => import('./pages/DocsPortal').then((m) => ({ default: m.DocsPortal })));
 
 const NAV_ITEMS = [
   { path: '/', label: 'Season & RFT Board', icon: LayoutDashboard },
@@ -50,6 +53,14 @@ const NAV_ITEMS = [
   { path: '/api-mcp', label: 'REST API & MCP', icon: Terminal },
   { path: '/integrations', label: 'Integrations & Edge', icon: Cable },
   { path: '/governance', label: 'Governance & Audit', icon: ShieldCheck },
+  { path: '/docs', label: 'Docs & PWA Guide', icon: BookOpen },
+];
+
+const MOBILE_BOTTOM_TABS = [
+  { path: '/', label: 'Board', icon: LayoutDashboard },
+  { path: '/floor-sme', label: 'Floor SME', icon: FlaskConical },
+  { path: '/telemetry', label: 'Live PLC', icon: Radio },
+  { path: '/docs', label: 'Docs', icon: BookOpen },
 ];
 
 export default function App() {
@@ -154,6 +165,12 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F6F8FB] text-slate-900">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-blue-700 focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
+      >
+        Skip to main content
+      </a>
       <div className="flex flex-1">
         {/* Left Navigation Rail */}
         <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
@@ -175,7 +192,7 @@ export default function App() {
             </div>
           </div>
 
-          <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+          <nav aria-label="Primary sidebar navigation" className="flex-1 space-y-1 overflow-y-auto p-3">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = route === item.path;
@@ -184,6 +201,7 @@ export default function App() {
                 <button
                   key={item.path}
                   onClick={() => navigate(item.path)}
+                  aria-current={active ? 'page' : undefined}
                   className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition ${
                     active
                       ? 'bg-blue-50 font-semibold text-blue-700'
@@ -330,7 +348,7 @@ export default function App() {
           )}
 
           {/* Routed Page */}
-          <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-16 sm:p-6 sm:pb-16">
+          <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 p-4 pb-28 sm:p-6 lg:pb-16">
             <Suspense
               fallback={
                 <div className="space-y-4 py-6">
@@ -365,6 +383,8 @@ export default function App() {
               <IntegrationsOps onRequireAuth={() => setAuthOpen(true)} />
             ) : route === '/governance' ? (
               <GovernanceAdmin onRequireAuth={() => setAuthOpen(true)} />
+            ) : route === '/docs' ? (
+              <DocsPortal onNavigate={navigate} />
             ) : (
               <SeasonBoard
                 data={overview}
@@ -377,6 +397,40 @@ export default function App() {
           </main>
         </div>
       </div>
+
+      {/* PWA Mobile Bottom Navigation Bar (Thumb-Zone, WCAG 44px Targets) */}
+      <nav
+        aria-label="Mobile bottom navigation"
+        className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white/95 px-1 pt-1.5 backdrop-blur-md lg:hidden"
+      >
+        {MOBILE_BOTTOM_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = route === tab.path;
+          return (
+            <button
+              key={tab.path}
+              type="button"
+              onClick={() => navigate(tab.path)}
+              aria-current={active ? 'page' : undefined}
+              className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold transition ${
+                active ? 'text-blue-700' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Icon className={`h-4.5 w-4.5 ${active ? 'text-blue-700' : 'text-slate-500'}`} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setCmdOpen(true)}
+          aria-label="Open all workspaces and quick search"
+          className="flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold text-slate-600 transition hover:text-slate-900"
+        >
+          <Grid className="h-4.5 w-4.5 text-slate-500" />
+          <span>More</span>
+        </button>
+      </nav>
 
       {/* Pinned Bottom Live Factory Ticker */}
       <footer className="fixed right-0 bottom-0 left-0 z-20 flex h-8 items-center overflow-hidden border-t border-slate-200 bg-white/95 text-[11px] text-slate-600 backdrop-blur-xs">

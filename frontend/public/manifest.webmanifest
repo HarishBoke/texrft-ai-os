@@ -1,0 +1,37 @@
+{
+  "name": "TexRFT AI — Textile & Garment Right-First-Time OS",
+  "short_name": "TexRFT AI",
+  "description": "Independent AI-powered Right-First-Time OS for textile mills and garment factories with real-time PLC telemetry, 4-point vision QC, lab-dip ΔE control, REST API, and native MCP.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F6F8FB",
+  "theme_color": "#1D4ED8",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Live Machine Stream",
+      "short_name": "Live PLC",
+      "url": "/telemetry"
+    },
+    {
+      "name": "Mill Floor SME & Lab",
+      "short_name": "Floor SME",
+      "url": "/floor-sme"
+    },
+    {
+      "name": "Platform Documentation",
+      "short_name": "Docs",
+      "url": "/docs"
+    }
+  ]
+}
