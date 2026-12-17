@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Lock,
   FlaskConical,
+  Cable,
 } from 'lucide-react';
 import { api, getStoredUser, type AuthUser } from './api/client';
 import type { OverviewResponse } from './types';
@@ -29,6 +30,7 @@ import { AiWorkforce } from './pages/AiWorkforce';
 import { ApiMcpHub } from './pages/ApiMcpHub';
 import { GovernanceAdmin } from './pages/GovernanceAdmin';
 import { FloorSmeLab } from './pages/FloorSmeLab';
+import { IntegrationsOps } from './pages/IntegrationsOps';
 
 const NAV_ITEMS = [
   { path: '/', label: 'Season & RFT Board', icon: LayoutDashboard },
@@ -40,6 +42,7 @@ const NAV_ITEMS = [
   { path: '/dispatch', label: 'BOM & AQL Dispatch', icon: Truck },
   { path: '/ai', label: 'AI Workforce', icon: Bot },
   { path: '/api-mcp', label: 'REST API & MCP', icon: Terminal },
+  { path: '/integrations', label: 'Integrations & Edge', icon: Cable },
   { path: '/governance', label: 'Governance & Audit', icon: ShieldCheck },
 ];
 
@@ -288,6 +291,8 @@ export default function App() {
               <AiWorkforce onGlobalRefresh={refreshOverview} />
             ) : route === '/api-mcp' ? (
               <ApiMcpHub />
+            ) : route === '/integrations' ? (
+              <IntegrationsOps onRequireAuth={() => setAuthOpen(true)} />
             ) : route === '/governance' ? (
               <GovernanceAdmin onRequireAuth={() => setAuthOpen(true)} />
             ) : (

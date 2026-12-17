@@ -351,6 +351,57 @@ export const api = {
       '/api/v1/floor-sme/traffic-light',
       { method: 'POST', body: JSON.stringify(payload) }
     ),
+
+  // Phase 2 & 3: Pluggable LLM, Alerts, Edge & ERP
+  getLlmConfig: () => request<{ config: Record<string, unknown> }>('/api/v1/platform/llm-config'),
+
+  saveLlmConfig: (payload: Record<string, unknown>) =>
+    request<{ config: Record<string, unknown> }>('/api/v1/platform/llm-config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  getAlertChannels: () =>
+    request<{
+      channels: Array<Record<string, unknown>>;
+      history: Array<Record<string, unknown>>;
+    }>('/api/v1/platform/alerts/channels'),
+
+  createAlertChannel: (payload: Record<string, unknown>) =>
+    request<{ channel: Record<string, unknown> }>('/api/v1/platform/alerts/channels', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  testAlert: (payload: Record<string, unknown>) =>
+    request<{ dispatched_count: number; dispatches: Array<Record<string, unknown>> }>(
+      '/api/v1/platform/alerts/test',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  getErpConnectors: () =>
+    request<{
+      connectors: Array<Record<string, string>>;
+      edge_agents: Array<Record<string, string>>;
+    }>('/api/v1/integrations/erp/connectors'),
+
+  runErpSync: (connector: string, entity: 'style_orders' | 'trims_bom') =>
+    request<{ ok: boolean; connector: string; record_count: number; payload: unknown }>(
+      '/api/v1/integrations/erp/sync',
+      { method: 'POST', body: JSON.stringify({ connector, entity }) }
+    ),
+
+  simulatePlcPush: (payload: Record<string, unknown>) =>
+    request<{ ok: boolean; id: string; gate_status: string; gate_notes: string }>(
+      '/api/v1/integrations/edge/plc-telemetry',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  simulateEdgeVision: (payload: Record<string, unknown>) =>
+    request<{ ok: boolean; roll_id: string; points_per_100_sqyd: number; grade: string; decision: string }>(
+      '/api/v1/integrations/edge/vision-frame',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
 };
 
 export function formatInr(amount: number): string {

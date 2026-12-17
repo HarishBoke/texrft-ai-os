@@ -287,3 +287,92 @@ def test_phase1_floor_sme_and_mcp_tools(client):
     )
     assert mcp_trace.status_code == 200
     assert mcp_trace.json()["result"]["structuredContent"]["matched_lots"] == 2
+
+
+def test_phase2_and_phase3_platform_edge_erp(client):
+    owner_headers = _login_headers(client, "jignesh@taptitextiles.in")
+
+    # 1. Pluggable Open-Source LLM config
+    cfg = client.put(
+        "/api/v1/platform/llm-config",
+        json={"provider": "ollama", "base_url": "http://localhost:11434/v1", "model": "qwen2.5:7b", "timeout_sec": 8},
+        headers=owner_headers,
+    )
+    assert cfg.status_code == 200
+    assert cfg.json()["config"]["provider"] == "ollama"
+
+    # 2. Alert channel creation & escalation dispatch
+    ch = client.post(
+        "/api/v1/platform/alerts/channels",
+        json={"name": "Plant n8n Hook", "channel_type": "webhook", "target": "https://n8n.local/hook", "min_severity": "warning"},
+        headers=owner_headers,
+    )
+    assert ch.status_code == 200
+    tst = client.post(
+        "/api/v1/platform/alerts/test",
+        json={"event_type": "DYE_DRIFT", "severity": "critical", "message": "Test escalation"},
+        headers=owner_headers,
+    )
+    assert tst.status_code == 200
+    assert tst.json()["dispatched_count"] >= 3
+
+    # 3. Prometheus /metrics endpoint
+    met = client.get("/metrics")
+    assert met.status_code == 200
+    assert "texrft_plant_rft_pct" in met.text
+    assert "texrft_red_traffic_light_total" in met.text
+
+    # 4. Edge PLC MQTT Telemetry ingestion
+    plc = client.post(
+        "/api/v1/integrations/edge/plc-telemetry",
+        json={
+            "machine_id": "Soft-Flow Jet J-02",
+            "batch_id": "DB-4091",
+            "water_hardness_ppm": 35.0,
+            "tds_ppm": 200.0,
+            "bath_ph": 10.6,
+            "liquor_ratio": 7.5,
+            "steam_bar": 4.8,
+            "temp_peak_c": 60.0,
+        },
+        headers=owner_headers,
+    )
+    assert plc.status_code == 200
+    assert plc.json()["gate_status"] == "PASS"
+
+    # 5. Edge ONNX Vision Camera ingestion
+    vis = client.post(
+        "/api/v1/integrations/edge/vision-frame",
+        json={
+            "camera_id": "CAM-01",
+            "roll_code": "RL-EDGE-999",
+            "style_code": "SW-12",
+            "fabric_name": "30s Fleece",
+            "supplier": "Bhiwandi Knits",
+            "length_yd": 100.0,
+            "width_in": 60.0,
+            "gsm_target": 240.0,
+            "gsm_actual": 241.0,
+            "detections": [{"label": "slubs", "meter": 10.0, "confidence": 0.95}],
+        },
+        headers=owner_headers,
+    )
+    assert vis.status_code == 200
+    assert vis.json()["decision"] == "Released"
+
+    # 6. TallyPrime XML & Odoo JSON ERP sync payloads
+    tally = client.post(
+        "/api/v1/integrations/erp/sync",
+        json={"connector": "tallyprime_xml", "entity": "style_orders"},
+        headers=owner_headers,
+    )
+    assert tally.status_code == 200
+    assert "<ENVELOPE>" in tally.json()["payload"]
+
+    odoo = client.post(
+        "/api/v1/integrations/erp/sync",
+        json={"connector": "odoo_json", "entity": "trims_bom"},
+        headers=owner_headers,
+    )
+    assert odoo.status_code == 200
+    assert odoo.json()["payload"]["connector"] == "odoo_json"

@@ -9,6 +9,7 @@
     { "path": "/dispatch", "title": "Production, BOM & AQL Dispatch" },
     { "path": "/ai", "title": "AI Workforce & Guardrails" },
     { "path": "/api-mcp", "title": "REST API & MCP Playground" },
+    { "path": "/integrations", "title": "Integrations, Edge & Ops" },
     { "path": "/governance", "title": "Governance, RBAC & Audit Trail" }
   ]
 }

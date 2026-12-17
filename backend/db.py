@@ -307,6 +307,33 @@ def init_db() -> None:
             lab_name TEXT NOT NULL,
             tested_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS platform_settings (
+            key TEXT PRIMARY KEY,
+            value_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS alert_channels (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            channel_type TEXT NOT NULL,
+            target TEXT NOT NULL,
+            min_severity TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS alert_dispatches (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL,
+            channel_name TEXT NOT NULL,
+            channel_type TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            message TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
         """
     )
 
@@ -321,6 +348,10 @@ def init_db() -> None:
     cur.execute("SELECT COUNT(*) FROM lot_genealogy")
     if cur.fetchone()[0] == 0:
         _seed_floor_sme(conn)
+
+    cur.execute("SELECT COUNT(*) FROM alert_channels")
+    if cur.fetchone()[0] == 0:
+        _seed_platform(conn)
 
     conn.commit()
     conn.close()
@@ -821,3 +852,13 @@ def _seed_floor_sme(conn: sqlite3.Connection) -> None:
         ("CMP-05", "SW-12", "ZDHC MRSL v3.1 / OEKO-TEX 100", "Chemical Safety", "Compliant Lot Cert #OT-26-881", "MRSL Level 3", "PASS", "Hohenstein India", now),
     ]
     conn.executemany("INSERT INTO compliance_tests VALUES (?,?,?,?,?,?,?,?,?)", compliance)
+
+
+def _seed_platform(conn: sqlite3.Connection) -> None:
+    now = _now_iso()
+    channels = [
+        ("ALT-01", "Master Dyer WhatsApp Group", "whatsapp", "+91-98250-00102", "warning", 1, now),
+        ("ALT-02", "Plant Owner Telegram Escalations", "telegram", "@tapti_plant_alerts", "critical", 1, now),
+        ("ALT-03", "QAD Head Daily Shift Digest", "smtp", "kiran@taptitextiles.in", "warning", 1, now),
+    ]
+    conn.executemany("INSERT INTO alert_channels VALUES (?,?,?,?,?,?,?)", channels)

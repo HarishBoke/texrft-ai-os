@@ -60,6 +60,8 @@ from backend.rft_engine import (
 from backend.scheduler import execute_scheduled_job, list_schedules, start_scheduler, stop_scheduler
 from backend.spectro_parser import parse_spectro_file
 from backend.floor_sme import router as floor_sme_router
+from backend.adapters import router as adapters_router
+from backend.llm_provider import query_pluggable_llm
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
@@ -98,6 +100,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(floor_sme_router)
+app.include_router(adapters_router)
 
 
 @app.get("/health")
@@ -1071,7 +1074,12 @@ def run_schedule_now(
 def ask_copilot(body: CopilotRequest) -> dict[str, Any]:
     conn = get_conn()
     try:
-        return answer_copilot(body.question, conn)
+        base = answer_copilot(body.question, conn)
+        llm_answer, source = query_pluggable_llm(body.question, base.get("metrics_snapshot", {}))
+        if llm_answer:
+            base["answer"] = llm_answer
+            base["source"] = source
+        return base
     finally:
         conn.close()
 

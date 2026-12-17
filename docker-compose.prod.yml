@@ -1,0 +1,91 @@
+# TexRFT AI — 100% Open-Source Self-Hosted Mill Production Stack
+# Zero vendor lock-in: PostgreSQL + TimescaleDB, Redis, Multi-Worker FastAPI,
+# Ollama On-Prem LLM, Eclipse Mosquitto MQTT Broker, Prometheus & Grafana.
+
+services:
+  postgres:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: texrft
+      POSTGRES_USER: texrft
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_strong_mill_pw}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/migrations/001_postgres_timescale.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redisdata:/data
+    ports:
+      - "6379:6379"
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollamadata:/root/.ollama
+    ports:
+      - "11434:11434"
+
+  api:
+    build: .
+    restart: unless-stopped
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 3000 --workers 4
+    environment:
+      TEXRFT_DATABASE_URL: postgresql://texrft:${POSTGRES_PASSWORD:-changeme_strong_mill_pw}@postgres:5432/texrft
+      TEXRFT_REDIS_URL: redis://redis:6379/0
+      TEXRFT_DISABLE_SCHEDULER: "1"
+      TEXRFT_JWT_SECRET: ${TEXRFT_JWT_SECRET:-replace_with_32_byte_random_secret}
+      TEXRFT_LLM_PROVIDER: ollama
+      TEXRFT_LLM_BASE_URL: http://ollama:11434/v1
+      TEXRFT_LLM_MODEL: qwen2.5:7b
+    depends_on:
+      - postgres
+      - redis
+    ports:
+      - "3000:3000"
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: python3 -c "import time; from backend.scheduler import start_scheduler; start_scheduler(); [time.sleep(60) for _ in iter(int, 1)]"
+    environment:
+      TEXRFT_DATABASE_URL: postgresql://texrft:${POSTGRES_PASSWORD:-changeme_strong_mill_pw}@postgres:5432/texrft
+      TEXRFT_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      - postgres
+      - redis
+
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:
+  redisdata:
+  ollamadata:
