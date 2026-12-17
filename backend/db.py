@@ -185,12 +185,49 @@ def init_db() -> None:
             severity TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            email TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS api_keys (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            key_prefix TEXT NOT NULL,
+            key_hash TEXT UNIQUE NOT NULL,
+            scopes_json TEXT NOT NULL,
+            created_by TEXT NOT NULL,
+            revoked INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor_email TEXT NOT NULL,
+            actor_name TEXT NOT NULL,
+            actor_role TEXT NOT NULL,
+            action TEXT NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            detail TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
         """
     )
 
     cur.execute("SELECT COUNT(*) FROM style_orders")
     if cur.fetchone()[0] == 0:
         _seed_data(conn)
+
+    cur.execute("SELECT COUNT(*) FROM users")
+    if cur.fetchone()[0] == 0:
+        _seed_auth(conn)
 
     conn.commit()
     conn.close()
@@ -563,6 +600,77 @@ def log_pulse(conn: sqlite3.Connection, message: str, actor: str = "AI Agent", s
     conn.execute(
         "INSERT INTO factory_pulse (message, actor, severity, created_at) VALUES (?,?,?,?)",
         (message, actor, severity, "Just now"),
+    )
+
+
+def _seed_auth(conn: sqlite3.Connection) -> None:
+    import hashlib
+    import bcrypt
+
+    pw_hash = bcrypt.hashpw(b"TexRFT@2026", bcrypt.gensalt()).decode("utf-8")
+    now = _now_iso()
+    users = [
+        ("USR-01", "jignesh@taptitextiles.in", "Jignesh Patel", "owner", pw_hash, 1, now),
+        ("USR-02", "meera@taptitextiles.in", "Meera Shah", "master_dyer", pw_hash, 1, now),
+        ("USR-03", "kiran@taptitextiles.in", "Kiran Joshi", "qc_lead", pw_hash, 1, now),
+        ("USR-04", "keval@taptitextiles.in", "Keval Shah", "floor_supervisor", pw_hash, 1, now),
+        ("USR-05", "priya@taptitextiles.in", "Priya Nair", "merchandiser", pw_hash, 1, now),
+    ]
+    conn.executemany("INSERT INTO users VALUES (?,?,?,?,?,?,?)", users)
+
+    demo_key = "texrft_live_demo_rft_key_2026"
+    demo_hash = hashlib.sha256(demo_key.encode("utf-8")).hexdigest()
+    conn.execute(
+        "INSERT INTO api_keys VALUES (?,?,?,?,?,?,?,?)",
+        (
+            "KEY-01",
+            "Default MCP Agent Key",
+            "texrft_live_demo_r…",
+            demo_hash,
+            json.dumps(["mcp:read", "mcp:write", "api:read", "api:write"]),
+            "jignesh@taptitextiles.in",
+            0,
+            now,
+        ),
+    )
+    conn.execute(
+        "INSERT INTO audit_logs (actor_email, actor_name, actor_role, action, entity_type, entity_id, detail, created_at) VALUES (?,?,?,?,?,?,?,?)",
+        (
+            "jignesh@taptitextiles.in",
+            "Jignesh Patel",
+            "owner",
+            "SYSTEM_INIT",
+            "plant",
+            "SURAT-01",
+            "Initialized TexRFT AI GA Governance, RBAC roles, and default MCP key",
+            now,
+        ),
+    )
+
+
+def record_audit(
+    conn: sqlite3.Connection,
+    user: dict[str, Any],
+    action: str,
+    entity_type: str,
+    entity_id: str,
+    detail: str,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO audit_logs (actor_email, actor_name, actor_role, action, entity_type, entity_id, detail, created_at)
+        VALUES (?,?,?,?,?,?,?,?)
+        """,
+        (
+            user.get("email", "system@texrft.local"),
+            user.get("name", "System"),
+            user.get("role", "system"),
+            action,
+            entity_type,
+            entity_id,
+            detail,
+            _now_iso(),
+        ),
     )
 
 

@@ -19,6 +19,8 @@ import {
   ArrowRight,
   CalendarClock,
   Sparkles,
+  Plus,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { api, formatInr } from '../api/client';
 import type { OverviewResponse } from '../types';
@@ -27,10 +29,25 @@ interface Props {
   data: OverviewResponse | null;
   onRefresh: () => void;
   onNavigate: (path: string) => void;
+  onRequireAuth?: () => void;
 }
 
-export function SeasonBoard({ data, onRefresh, onNavigate }: Props) {
+export function SeasonBoard({ data, onRefresh, onNavigate, onRequireAuth }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [newOrderOpen, setNewOrderOpen] = useState(false);
+  const [orderForm, setOrderForm] = useState({
+    style_code: 'RN-40',
+    style_name: 'RN-40 Seam-Sealed Rain Jacket',
+    buyer: 'Malabar Retail',
+    buyer_city: 'Kozhikode',
+    season: 'NE Monsoon',
+    order_qty: 3500,
+    pcs_per_carton: 35,
+    ex_factory_date: '22 Feb',
+    days_to_dispatch: 34,
+    order_value_inr: 2150000,
+  });
 
   if (!data) {
     return <div className="p-8 text-sm text-slate-500">Loading Season &amp; RFT Board…</div>;
@@ -47,9 +64,14 @@ export function SeasonBoard({ data, onRefresh, onNavigate }: Props) {
 
   async function handleApproval(id: string, decision: 'approved' | 'rejected') {
     setBusyId(id);
+    setActionError(null);
     try {
       await api.decideApproval(id, decision);
       onRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setActionError(msg);
+      if (msg.toLowerCase().includes('authentication required') && onRequireAuth) onRequireAuth();
     } finally {
       setBusyId(null);
     }
@@ -57,11 +79,30 @@ export function SeasonBoard({ data, onRefresh, onNavigate }: Props) {
 
   async function handleMilestone(orderId: string, action: 'complete_next' | 'replan') {
     setBusyId(`${orderId}-${action}`);
+    setActionError(null);
     try {
       await api.updateMilestone(orderId, action);
       onRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setActionError(msg);
+      if (msg.toLowerCase().includes('authentication required') && onRequireAuth) onRequireAuth();
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function handleCreateOrder(e: React.FormEvent) {
+    e.preventDefault();
+    setActionError(null);
+    try {
+      await api.createOrder(orderForm);
+      setNewOrderOpen(false);
+      onRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setActionError(msg);
+      if (msg.toLowerCase().includes('authentication required') && onRequireAuth) onRequireAuth();
     }
   }
 
@@ -83,21 +124,78 @@ export function SeasonBoard({ data, onRefresh, onNavigate }: Props) {
         </div>
         <div className="flex items-center gap-2">
           <button
+            onClick={() => setNewOrderOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-800"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New Style Order
+          </button>
+          <a
+            href="/api/v1/export/orders.csv"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+            CSV
+          </a>
+          <button
             onClick={() => onNavigate('/dyeing')}
             className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
           >
             <Droplets className="h-3.5 w-3.5" />
             Dye-House RFT
           </button>
-          <button
-            onClick={() => onNavigate('/api-mcp')}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            MCP &amp; API Hub
-          </button>
         </div>
       </div>
+
+      {actionError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+          RBAC / Auth Guardrail: {actionError}
+        </div>
+      )}
+
+      {newOrderOpen && (
+        <form
+          onSubmit={handleCreateOrder}
+          className="grid grid-cols-1 gap-3 rounded-xl border border-blue-200 bg-blue-50/60 p-4 text-xs sm:grid-cols-4"
+        >
+          <input
+            required
+            placeholder="Style Code (e.g. RN-40)"
+            value={orderForm.style_code}
+            onChange={(e) => setOrderForm({ ...orderForm, style_code: e.target.value })}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono"
+          />
+          <input
+            required
+            placeholder="Style Name"
+            value={orderForm.style_name}
+            onChange={(e) => setOrderForm({ ...orderForm, style_name: e.target.value })}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+          />
+          <input
+            required
+            placeholder="Buyer Name"
+            value={orderForm.buyer}
+            onChange={(e) => setOrderForm({ ...orderForm, buyer: e.target.value })}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+          />
+          <div className="flex gap-2">
+            <input
+              type="number"
+              min={100}
+              value={orderForm.order_qty}
+              onChange={(e) => setOrderForm({ ...orderForm, order_qty: Number(e.target.value) })}
+              className="w-28 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono"
+            />
+            <button
+              type="submit"
+              className="flex-1 rounded-lg bg-blue-700 px-3 py-2 font-semibold text-white hover:bg-blue-800"
+            >
+              Create + TNA
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

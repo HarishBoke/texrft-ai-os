@@ -63,3 +63,11 @@ Build an AI-driven **Right First Time (RFT) Textile & Garment Manufacturing Oper
 - Persist all mutations in SQLite (`backend/data/texrft.db`) with clean initial seed data.
 - Never send `X-Frame-Options: DENY/SAMEORIGIN` so embedded Preview works smoothly.
 - Include automated `pytest` tests verifying core RFT math, REST CRUD/workflow endpoints, and MCP JSON-RPC protocol compliance.
+
+## 4. General Availability (GA) Foundation
+- **Independent JWT Auth & Factory RBAC**: Self-contained email/password sign-in (`bcrypt` + `PyJWT`, zero external platform lock-in) with 5 mill roles (`owner`, `master_dyer`, `qc_lead`, `floor_supervisor`, `merchandiser`).
+- **Scoped MCP & API Keys**: Manage revocable Bearer API keys (`texrft_live_...`) for `POST /mcp` and external automation clients.
+- **Immutable Compliance Audit Trail**: Record every sign-off, dye correction, roll decision, line rebalance, order creation, and API key action in `audit_logs` with actor, role, entity, and timestamp, plus CSV export.
+- **Operational CRUD & CSV Export**: Create new Style Orders from the UI/API and export Style Orders, Dye Batches, Fabric Rolls, and Audit Logs as CSV.
+- **Spectrophotometer Ingestion (Datacolor / X-Rite)**: Upload `.qtx` or `.csv` spectrophotometer exports to parse CIELAB `L* a* b*` readings and create/update live dye batches automatically.
+- **Automated Shift Schedules**: Background `APScheduler` jobs (8:30 AM TNA Watcher, hourly Floor DHU Coach, Dye-House RFT summary) with live status and manual trigger controls.

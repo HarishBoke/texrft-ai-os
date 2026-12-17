@@ -11,10 +11,13 @@ import {
   Sparkles,
   Play,
   RefreshCw,
+  ShieldCheck,
+  Lock,
 } from 'lucide-react';
-import { api } from './api/client';
+import { api, getStoredUser, type AuthUser } from './api/client';
 import type { OverviewResponse } from './types';
 import { CopilotDrawer } from './components/CopilotDrawer';
+import { AuthModal } from './components/AuthModal';
 import { SeasonBoard } from './pages/SeasonBoard';
 import { DyeHouseRft } from './pages/DyeHouseRft';
 import { VisionInspection } from './pages/VisionInspection';
@@ -23,6 +26,7 @@ import { TnaMaterials } from './pages/TnaMaterials';
 import { DispatchAql } from './pages/DispatchAql';
 import { AiWorkforce } from './pages/AiWorkforce';
 import { ApiMcpHub } from './pages/ApiMcpHub';
+import { GovernanceAdmin } from './pages/GovernanceAdmin';
 
 const NAV_ITEMS = [
   { path: '/', label: 'Season & RFT Board', icon: LayoutDashboard },
@@ -33,12 +37,15 @@ const NAV_ITEMS = [
   { path: '/dispatch', label: 'BOM & AQL Dispatch', icon: Truck },
   { path: '/ai', label: 'AI Workforce', icon: Bot },
   { path: '/api-mcp', label: 'REST API & MCP', icon: Terminal },
+  { path: '/governance', label: 'Governance & Audit', icon: ShieldCheck },
 ];
 
 export default function App() {
   const [route, setRoute] = useState<string>(() => window.location.pathname || '/');
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(() => getStoredUser());
   const [syncing, setSyncing] = useState(false);
   const [agentBanner, setAgentBanner] = useState<string | null>(null);
 
@@ -77,6 +84,10 @@ export default function App() {
       setAgentBanner(`${res.agent_name}: ${res.summary}`);
       await refreshOverview();
       setTimeout(() => setAgentBanner(null), 6000);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setAgentBanner(msg);
+      if (msg.toLowerCase().includes('authentication required')) setAuthOpen(true);
     } finally {
       setSyncing(false);
     }
@@ -176,6 +187,17 @@ export default function App() {
 
             <div className="flex items-center gap-2">
               <button
+                onClick={() => setAuthOpen(true)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                  authUser
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                    : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                }`}
+              >
+                <Lock className="h-3.5 w-3.5" />
+                {authUser ? `${authUser.name.split(' ')[0]} · ${authUser.role}` : 'Sign In (RBAC)'}
+              </button>
+              <button
                 onClick={() => setCopilotOpen(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
               >
@@ -226,7 +248,7 @@ export default function App() {
           {/* Routed Page */}
           <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-16 sm:p-6 sm:pb-16">
             {route === '/dyeing' ? (
-              <DyeHouseRft onGlobalRefresh={refreshOverview} />
+              <DyeHouseRft onGlobalRefresh={refreshOverview} onRequireAuth={() => setAuthOpen(true)} />
             ) : route === '/vision' ? (
               <VisionInspection onGlobalRefresh={refreshOverview} />
             ) : route === '/floor' ? (
@@ -239,11 +261,14 @@ export default function App() {
               <AiWorkforce onGlobalRefresh={refreshOverview} />
             ) : route === '/api-mcp' ? (
               <ApiMcpHub />
+            ) : route === '/governance' ? (
+              <GovernanceAdmin onRequireAuth={() => setAuthOpen(true)} />
             ) : (
               <SeasonBoard
                 data={overview}
                 onRefresh={refreshOverview}
                 onNavigate={navigate}
+                onRequireAuth={() => setAuthOpen(true)}
               />
             )}
           </main>
@@ -271,6 +296,12 @@ export default function App() {
       </footer>
 
       <CopilotDrawer open={copilotOpen} onClose={() => setCopilotOpen(false)} />
+      <AuthModal
+        open={authOpen}
+        user={authUser}
+        onClose={() => setAuthOpen(false)}
+        onAuthChange={setAuthUser}
+      />
     </div>
   );
 }

@@ -11,25 +11,154 @@ import type {
   TrimBomItem,
 } from '../types';
 
+const TOKEN_KEY = 'texrft_jwt_token';
+const USER_KEY = 'texrft_user';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  permissions?: string[];
+}
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function getStoredUser(): AuthUser | null {
+  const raw = localStorage.getItem(USER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as AuthUser;
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthSession(token: string, user: AuthUser): void {
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
+export function clearAuthSession(): void {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+}
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
-    ...options,
-  });
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    ...(options?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+    ...((options?.headers as Record<string, string>) || {}),
+  };
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(url, { ...options, headers });
   if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(`HTTP ${res.status}: ${txt}`);
+    let msg = `HTTP ${res.status}`;
+    try {
+      const data = await res.json();
+      if (data?.detail) msg = String(data.detail);
+    } catch {
+      const txt = await res.text();
+      if (txt) msg = txt;
+    }
+    throw new Error(msg);
   }
   return res.json() as Promise<T>;
 }
 
 export const api = {
+  // Auth & Governance
+  login: (email: string, password: string) =>
+    request<{ access_token: string; token_type: string; user: AuthUser }>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+
+  getUsers: () =>
+    request<{
+      users: Array<{ id: string; email: string; name: string; role: string; active: number; created_at: string }>;
+      role_matrix: Record<string, string[]>;
+    }>('/api/v1/auth/users'),
+
+  createUser: (payload: { email: string; name: string; role: string; password: string }) =>
+    request<{ ok: boolean; id: string }>('/api/v1/auth/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getApiKeys: () =>
+    request<{
+      api_keys: Array<{
+        id: string;
+        name: string;
+        key_prefix: string;
+        scopes: string[];
+        created_by: string;
+        revoked: number;
+        created_at: string;
+      }>;
+    }>('/api/v1/api-keys'),
+
+  createApiKey: (name: string, scopes: string[]) =>
+    request<{ ok: boolean; id: string; raw_key: string; key_prefix: string }>('/api/v1/api-keys', {
+      method: 'POST',
+      body: JSON.stringify({ name, scopes }),
+    }),
+
+  revokeApiKey: (keyId: string) =>
+    request<{ ok: boolean }>(`/api/v1/api-keys/${keyId}`, { method: 'DELETE' }),
+
+  getAuditLogs: (limit = 60) =>
+    request<{
+      audit_logs: Array<{
+        id: number;
+        actor_email: string;
+        actor_name: string;
+        actor_role: string;
+        action: string;
+        entity_type: string;
+        entity_id: string;
+        detail: string;
+        created_at: string;
+      }>;
+    }>(`/api/v1/audit-logs?limit=${limit}`),
+
+  getSchedules: () =>
+    request<{
+      schedules: Array<{
+        id: string;
+        name: string;
+        agent_id: string;
+        cron_label: string;
+        active: boolean;
+        next_run_utc: string;
+        last_run_utc: string;
+        last_summary: string;
+      }>;
+    }>('/api/v1/schedules'),
+
+  runSchedule: (jobId: string) =>
+    request<{ job_id: string; summary: string }>(`/api/v1/schedules/${jobId}/run`, {
+      method: 'POST',
+    }),
+
+  // Core Textile RFT
   getOverview: () => request<OverviewResponse>('/api/v1/overview'),
+
+  createOrder: (payload: Record<string, unknown>) =>
+    request<{ ok: boolean; id: string; style_code: string }>('/api/v1/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   decideApproval: (id: string, decision: 'approved' | 'rejected') =>
     request<{ ok: boolean }>(`/api/v1/approvals/${id}/decision`, {
       method: 'POST',
-      body: JSON.stringify({ decision, reviewer: 'Jignesh Patel' }),
+      body: JSON.stringify({ decision, reviewer: getStoredUser()?.name || 'Plant Owner' }),
     }),
 
   getDyeBatches: () =>
@@ -51,6 +180,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  uploadSpectro: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<{ ok: boolean; ingested_count: number; batches: DyeBatch[] }>(
+      '/api/v1/dyeing/upload-spectro',
+      { method: 'POST', body: fd }
+    );
+  },
 
   applyDyeCorrection: (batchId: string) =>
     request<{ ok: boolean; batch: DyeBatch }>(`/api/v1/dyeing/batches/${batchId}/apply-correction`, {
@@ -159,6 +297,7 @@ export const api = {
     request<{
       protocolVersion: string;
       serverInfo: { name: string; version: string; title: string };
+      auth?: { header: string; demo_key: string };
       transports: { streamable_http: string; stdio_command: string };
       tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
       resources: Array<{ uri: string; name: string; description: string; mimeType: string }>;

@@ -9,14 +9,23 @@ import {
   YAxis,
 } from 'recharts';
 import { Droplets, FlaskConical, CheckCircle2, AlertTriangle, Sparkles } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import { api, formatInr } from '../api/client';
 import type { DyeBatch, ShadePrediction } from '../types';
 
-export function DyeHouseRft({ onGlobalRefresh }: { onGlobalRefresh: () => void }) {
+export function DyeHouseRft({
+  onGlobalRefresh,
+  onRequireAuth,
+}: {
+  onGlobalRefresh: () => void;
+  onRequireAuth?: () => void;
+}) {
   const [batches, setBatches] = useState<DyeBatch[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [journey, setJourney] = useState<Array<{ phase: string; rft: number }>>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [uploadMsg, setUploadMsg] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
 
   // Simulator state
   const [sim, setSim] = useState({
@@ -79,29 +88,89 @@ export function DyeHouseRft({ onGlobalRefresh }: { onGlobalRefresh: () => void }
 
   async function handleApplyCorrection(batchId: string) {
     setBusyId(batchId);
+    setErrMsg(null);
     try {
       await api.applyDyeCorrection(batchId);
       await load();
       onGlobalRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrMsg(msg);
+      if (msg.toLowerCase().includes('authentication required') && onRequireAuth) onRequireAuth();
     } finally {
       setBusyId(null);
     }
   }
 
+  async function handleSpectroFile(file: File) {
+    setErrMsg(null);
+    setUploadMsg(null);
+    try {
+      const res = await api.uploadSpectro(file);
+      setUploadMsg(`Ingested ${res.ingested_count} batch(es) from ${file.name} via CIELAB CMC(2:1) parser.`);
+      await load();
+      onGlobalRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrMsg(msg);
+      if (msg.toLowerCase().includes('authentication required') && onRequireAuth) onRequireAuth();
+    }
+  }
+
+  function triggerSampleQtx() {
+    const sample = `[STANDARD]\nBATCH_ID=DB-${Math.floor(5000 + Math.random() * 900)}\nSTYLE_CODE=SW-12\nMACHINE=Datacolor Jet J-06\nSUBSTRATE=Cotton 100% 30s Combed\nDYE_CLASS=Reactive\nSTD_NAME=Royal Indigo QTX\nSTD_L=26.8\nSTD_A=3.1\nSTD_B=-20.4\n[BATCH]\nBAT_L=28.6\nBAT_A=3.9\nBAT_B=-18.8\nBATH_PH=10.2\nBATH_TEMP=62.0\nLIQUOR_RATIO=8.1\nWEIGHT_KG=460\n`;
+    const file = new File([sample], 'datacolor_live_export.qtx', { type: 'text/plain' });
+    handleSpectroFile(file);
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
-          Lab-to-Bulk Dyeing &amp; Shade Matching RFT
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            Lab-to-Bulk Dyeing &amp; Shade Matching RFT
+          </div>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            CIELAB ΔE Spectral Control &amp; Kubelka-Munk Corrective Dosing
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Moving from 70% to 95% Dyeing RFT cuts total dye-house cost by 44%, reclaims 30% machine
+            capacity, and saves 3,200 L of water per prevented rework batch.
+          </p>
         </div>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-          CIELAB ΔE Spectral Control &amp; Kubelka-Munk Corrective Dosing
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Moving from 70% to 95% Dyeing RFT cuts total dye-house cost by 44%, reclaims 30% machine
-          capacity, and saves 3,200 L of water per prevented rework batch.
-        </p>
+        <div className="flex items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <Upload className="h-3.5 w-3.5 text-blue-700" />
+            Upload .QTX / .CSV
+            <input
+              type="file"
+              accept=".qtx,.csv,.txt"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleSpectroFile(f);
+              }}
+            />
+          </label>
+          <button
+            onClick={triggerSampleQtx}
+            className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+          >
+            Import Sample .QTX
+          </button>
+        </div>
       </div>
+
+      {uploadMsg && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
+          {uploadMsg}
+        </div>
+      )}
+      {errMsg && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+          {errMsg}
+        </div>
+      )}
 
       {summary && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

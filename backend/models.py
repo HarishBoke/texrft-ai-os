@@ -103,3 +103,33 @@ class McpJsonRpcRequest(BaseModel):
     id: Optional[Any] = None
     method: str
     params: Optional[dict[str, Any]] = None
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class CreateUserRequest(BaseModel):
+    email: str
+    name: str
+    role: Literal["owner", "master_dyer", "qc_lead", "floor_supervisor", "merchandiser"]
+    password: str = Field(min_length=6)
+
+
+class CreateApiKeyRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    scopes: list[str] = Field(default_factory=lambda: ["mcp:read", "mcp:write", "api:read"])
+
+
+class CreateStyleOrderRequest(BaseModel):
+    style_code: str = Field(min_length=2, max_length=20)
+    style_name: str = Field(min_length=3, max_length=100)
+    buyer: str = Field(min_length=2, max_length=100)
+    buyer_city: str = Field(default="Mumbai")
+    season: str = Field(default="Winter Drop")
+    order_qty: int = Field(gt=0)
+    pcs_per_carton: int = Field(default=40, gt=0)
+    ex_factory_date: str = Field(default="15 Feb")
+    days_to_dispatch: int = Field(default=30, ge=1)
+    order_value_inr: int = Field(default=1500000, gt=0)
