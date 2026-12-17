@@ -186,6 +186,16 @@ MCP_TOOLS: list[dict[str, Any]] = [
         "description": "List all plug-and-play mill hardware, ERP, AI, alerting, and observability connectors.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
+    {
+        "name": "get_live_machine_telemetry",
+        "description": "Return real-time OPC-UA/Modbus/MQTT telemetry frames across dye jets, stenter, air-jet looms, 4-point vision camera, and seam-tape lines with anomaly flags.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "get_data_pipeline_health",
+        "description": "Return Bronze -> Silver -> Gold real-time data engineering pipeline throughput, active WebSocket subscribers, persisted telemetry count, and anomaly totals.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
 ]
 
 MCP_RESOURCES: list[dict[str, Any]] = [
@@ -412,6 +422,15 @@ def handle_mcp_jsonrpc(req: dict[str, Any], conn: sqlite3.Connection) -> dict[st
             if name == "list_connector_catalog":
                 from backend.skills_registry import CONNECTOR_CATALOG
                 return ok(_tool_result({"connectors": CONNECTOR_CATALOG, "count": len(CONNECTOR_CATALOG)}))
+
+            if name == "get_live_machine_telemetry":
+                from backend.telemetry_stream import get_telemetry_snapshot
+                return ok(_tool_result(get_telemetry_snapshot()))
+
+            if name == "get_data_pipeline_health":
+                from backend.telemetry_stream import get_telemetry_snapshot
+                snap = get_telemetry_snapshot()
+                return ok(_tool_result(snap["pipeline"]))
 
             return err(-32601, f"Unknown MCP tool: {name}")
         except Exception as exc:

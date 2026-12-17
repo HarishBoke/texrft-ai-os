@@ -422,6 +422,20 @@ export const api = {
     request<{ connectors: Array<Record<string, string>>; count: number }>(
       '/api/v1/connectors/catalog'
     ),
+
+  // Real-Time Machine Telemetry & Data Engineering
+  getTelemetrySnapshot: () =>
+    request<{
+      machines: Array<Record<string, unknown>>;
+      pipeline: Record<string, unknown>;
+      recent_persisted: Array<Record<string, unknown>>;
+    }>('/api/v1/telemetry/snapshot'),
+
+  ingestTelemetry: (payload: Record<string, unknown>) =>
+    request<{ ok: boolean; frame: Record<string, unknown> }>('/api/v1/telemetry/ingest', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export function formatInr(amount: number): string {

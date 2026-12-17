@@ -404,7 +404,7 @@ def test_skills_and_connectors_api_and_mcp(client):
         headers={"X-API-Key": "texrft_live_demo_rft_key_2026"},
     )
     assert mcp_list.status_code == 200
-    assert len(mcp_list.json()["result"]["tools"]) == 14
+    assert len(mcp_list.json()["result"]["tools"]) >= 14
 
     mcp_skill = client.post(
         "/mcp",
@@ -418,3 +418,49 @@ def test_skills_and_connectors_api_and_mcp(client):
     )
     assert mcp_skill.status_code == 200
     assert "AQL 2.5" in mcp_skill.json()["result"]["structuredContent"]["summary"]
+
+
+def test_realtime_telemetry_websocket_and_data_engineering(client):
+    owner_headers = _login_headers(client, "jignesh@taptitextiles.in")
+
+    # 1. Snapshot
+    snap = client.get("/api/v1/telemetry/snapshot")
+    assert snap.status_code == 200
+    assert len(snap.json()["machines"]) == 6
+
+    # 2. Live anomaly ingestion
+    ing = client.post(
+        "/api/v1/telemetry/ingest",
+        json={
+            "machine_id": "JET-01",
+            "machine_name": "Thies Soft-Flow Dye Jet 1",
+            "machine_type": "Dyeing Jet",
+            "protocol": "OPC-UA -> MQTT",
+            "style_code": "SW-12",
+            "batch_id": "DB-4091",
+            "metrics": {"temp_c": 63.5, "bath_ph": 11.8, "delta_e_pred": 1.42},
+        },
+        headers=owner_headers,
+    )
+    assert ing.status_code == 200
+    assert ing.json()["frame"]["anomaly"] is True
+
+    # 3. Lakehouse NDJSON export
+    ndjson = client.get("/api/v1/telemetry/export.ndjson")
+    assert ndjson.status_code == 200
+    assert "JET-01" in ndjson.text
+
+    # 4. Real WebSocket /ws/telemetry live frame
+    with client.websocket_connect("/ws/telemetry") as ws:
+        msg = ws.receive_json()
+        assert msg["type"] == "tick"
+        assert len(msg["machines"]) == 6
+
+    # 5. All 16 native MCP tools live
+    mcp_list = client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 200, "method": "tools/list", "params": {}},
+        headers={"X-API-Key": "texrft_live_demo_rft_key_2026"},
+    )
+    assert mcp_list.status_code == 200
+    assert len(mcp_list.json()["result"]["tools"]) == 16

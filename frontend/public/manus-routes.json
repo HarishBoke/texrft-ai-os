@@ -5,6 +5,7 @@
     { "path": "/vision", "title": "4-Point Vision Fabric QC" },
     { "path": "/floor", "title": "Shop Floor & Inline DHU" },
     { "path": "/floor-sme", "title": "Mill Floor SME & Lab" },
+    { "path": "/telemetry", "title": "Live Machine Stream & Data Engineering" },
     { "path": "/tna", "title": "TNA & Raw Material Cover" },
     { "path": "/dispatch", "title": "Production, BOM & AQL Dispatch" },
     { "path": "/ai", "title": "AI Workforce & Guardrails" },

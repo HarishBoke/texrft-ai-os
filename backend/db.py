@@ -334,6 +334,18 @@ def init_db() -> None:
             message TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS machine_telemetry (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            machine_id TEXT NOT NULL,
+            machine_name TEXT NOT NULL,
+            machine_type TEXT NOT NULL,
+            protocol TEXT NOT NULL,
+            metrics_json TEXT NOT NULL,
+            anomaly_flag INTEGER NOT NULL DEFAULT 0,
+            anomaly_reason TEXT NOT NULL DEFAULT '',
+            recorded_at TEXT NOT NULL
+        );
         """
     )
 

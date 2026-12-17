@@ -16,6 +16,7 @@ import {
   FlaskConical,
   Cable,
   Search,
+  Radio,
 } from 'lucide-react';
 import { api, getStoredUser, type AuthUser } from './api/client';
 import type { OverviewResponse } from './types';
@@ -34,6 +35,7 @@ const ApiMcpHub = lazy(() => import('./pages/ApiMcpHub').then((m) => ({ default:
 const GovernanceAdmin = lazy(() => import('./pages/GovernanceAdmin').then((m) => ({ default: m.GovernanceAdmin })));
 const FloorSmeLab = lazy(() => import('./pages/FloorSmeLab').then((m) => ({ default: m.FloorSmeLab })));
 const IntegrationsOps = lazy(() => import('./pages/IntegrationsOps').then((m) => ({ default: m.IntegrationsOps })));
+const LiveTelemetry = lazy(() => import('./pages/LiveTelemetry').then((m) => ({ default: m.LiveTelemetry })));
 
 const NAV_ITEMS = [
   { path: '/', label: 'Season & RFT Board', icon: LayoutDashboard },
@@ -41,6 +43,7 @@ const NAV_ITEMS = [
   { path: '/vision', label: '4-Point Vision QC', icon: Eye },
   { path: '/floor', label: 'Shop Floor & DHU', icon: Activity },
   { path: '/floor-sme', label: 'Mill Floor SME & Lab', icon: FlaskConical },
+  { path: '/telemetry', label: 'Live Machine Stream', icon: Radio },
   { path: '/tna', label: 'TNA & Material Cover', icon: Calendar },
   { path: '/dispatch', label: 'BOM & AQL Dispatch', icon: Truck },
   { path: '/ai', label: 'AI Workforce', icon: Bot },
@@ -348,6 +351,8 @@ export default function App() {
               <ShopFloor onGlobalRefresh={refreshOverview} />
             ) : route === '/floor-sme' ? (
               <FloorSmeLab onGlobalRefresh={refreshOverview} onRequireAuth={() => setAuthOpen(true)} />
+            ) : route === '/telemetry' ? (
+              <LiveTelemetry onRequireAuth={() => setAuthOpen(true)} />
             ) : route === '/tna' ? (
               <TnaMaterials onGlobalRefresh={refreshOverview} />
             ) : route === '/dispatch' ? (
