@@ -57,7 +57,7 @@ export function SeasonBoard({ data, onRefresh, onNavigate, onRequireAuth }: Prop
   const pendingApprovals = approvals.filter((a) => a.status === 'pending');
 
   const stitchedChart = style_orders.slice(0, 7).map((o) => ({
-    style: o.style_code,
+    styleCode: o.style_code,
     Stitched: o.stitched_qty,
     Order: o.order_qty,
   }));
@@ -122,26 +122,26 @@ export function SeasonBoard({ data, onRefresh, onNavigate, onRequireAuth }: Prop
             4-point fabric inspection through inline DHU and AQL 2.5 dispatch.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             onClick={() => setNewOrderOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-800"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-800"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-3.5 w-3.5 shrink-0" />
             New Style Order
           </button>
           <a
             href="/api/v1/export/orders.csv"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
             CSV
           </a>
           <button
             onClick={() => onNavigate('/dyeing')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
           >
-            <Droplets className="h-3.5 w-3.5" />
+            <Droplets className="h-3.5 w-3.5 shrink-0" />
             Dye-House RFT
           </button>
         </div>
@@ -224,10 +224,10 @@ export function SeasonBoard({ data, onRefresh, onNavigate, onRequireAuth }: Prop
             <TrendingUp className="h-4 w-4 text-teal-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-bold tabular-nums text-slate-900">
+            <span className="whitespace-nowrap font-mono text-2xl font-bold tabular-nums text-slate-900 xl:text-3xl">
               {formatInr(kpis.rework_saved_inr)}
             </span>
-            <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700">
+            <span className="whitespace-nowrap rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700">
               {kpis.water_saved_kl} KL water
             </span>
           </div>
@@ -399,7 +399,7 @@ export function SeasonBoard({ data, onRefresh, onNavigate, onRequireAuth }: Prop
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={stitchedChart} barGap={4}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                    <XAxis dataKey="style" tick={{ fontSize: 11, fill: '#64748B' }} />
+                    <XAxis dataKey="styleCode" tick={{ fontSize: 11, fill: '#64748B' }} />
                     <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
                     <Tooltip
                       contentStyle={{
