@@ -402,6 +402,26 @@ export const api = {
       '/api/v1/integrations/edge/vision-frame',
       { method: 'POST', body: JSON.stringify(payload) }
     ),
+
+  // AI Skills & Connector Catalog
+  getSkills: () =>
+    request<{ skills: Array<Record<string, unknown>>; count: number }>('/api/v1/skills'),
+
+  executeSkill: (skillId: string, params: Record<string, unknown> = {}) =>
+    request<{
+      skill_id: string;
+      summary: string;
+      findings: Record<string, unknown>;
+      recommended_actions: string[];
+    }>(`/api/v1/skills/${skillId}/execute`, {
+      method: 'POST',
+      body: JSON.stringify({ params }),
+    }),
+
+  getConnectorCatalog: () =>
+    request<{ connectors: Array<Record<string, string>>; count: number }>(
+      '/api/v1/connectors/catalog'
+    ),
 };
 
 export function formatInr(amount: number): string {

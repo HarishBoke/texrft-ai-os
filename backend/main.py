@@ -62,6 +62,7 @@ from backend.spectro_parser import parse_spectro_file
 from backend.floor_sme import router as floor_sme_router
 from backend.adapters import router as adapters_router
 from backend.llm_provider import query_pluggable_llm
+from backend.skills_registry import router as skills_router
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
@@ -101,6 +102,7 @@ app.add_middleware(
 )
 app.include_router(floor_sme_router)
 app.include_router(adapters_router)
+app.include_router(skills_router)
 
 
 @app.get("/health")

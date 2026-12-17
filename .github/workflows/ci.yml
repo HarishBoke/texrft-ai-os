@@ -1,0 +1,59 @@
+name: TexRFT AI CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-tests:
+    name: Python FastAPI & MCP Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt pytest httpx
+      - name: Run full API, RBAC, Phase 1-3 & MCP pytest suite
+        env:
+          TEXRFT_DISABLE_SCHEDULER: "1"
+        run: PYTHONPATH=. pytest -v backend/tests/test_api_mcp.py
+
+  frontend-build-and-smoke:
+    name: React Build & HTML Asset Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: TypeScript check & Vite production build
+        working-directory: frontend
+        run: pnpm build
+      - name: Smoke test built index.html references valid JS/CSS assets
+        working-directory: frontend
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          dist = Path("dist")
+          html = (dist / "index.html").read_text(encoding="utf-8")
+          assets = re.findall(r'(?:src|href)="(/assets/[^"]+)"', html)
+          assert len(assets) >= 2, f"Expected JS & CSS asset links in dist/index.html, found: {assets}"
+          for asset in assets:
+              fp = dist / asset.lstrip("/")
+              assert fp.exists() and fp.stat().st_size > 100, f"Missing or empty built asset: {fp}"
+          print("SMOKE TEST PASSED — Verified assets:", assets)
+          PY

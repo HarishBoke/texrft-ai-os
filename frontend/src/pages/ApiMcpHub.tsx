@@ -32,6 +32,10 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
   check_tna_and_material_cover: {},
   predict_style_aql_readiness: { style_code: 'RS-22' },
   run_rft_ai_agent: { agent_id: 'agent-shade' },
+  trace_lot_genealogy: { query: 'DB-4091' },
+  execute_rft_skill: { skill_id: 'skill-shade-remedy' },
+  list_rft_skills: {},
+  list_connector_catalog: {},
 };
 
 export function ApiMcpHub() {
@@ -105,7 +109,7 @@ export function ApiMcpHub() {
             Python FastAPI REST API &amp; Model Context Protocol (MCP) Server
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Connect Claude, Cursor, Manus, or custom plant AI agents directly to live dye-house,
+            Connect Claude Desktop, Cursor, Ollama agents, or custom plant AI orchestrators directly to live dye-house,
             4-point vision, floor DHU, and AQL telemetry via JSON-RPC 2.0 (`POST /mcp`) or OpenAPI.
           </p>
         </div>
@@ -206,7 +210,7 @@ export function ApiMcpHub() {
             <div className="mb-2 flex items-center gap-2">
               <MessageSquare className="h-4 w-4 text-slate-600" />
               <h3 className="text-sm font-semibold text-slate-900">
-                Connect Claude Desktop / Cursor / Manus MCP Client
+                Connect Claude Desktop / Cursor / Any MCP Client
               </h3>
             </div>
             <pre className="overflow-x-auto rounded-lg bg-slate-950 p-3 font-mono text-[11px] text-blue-200">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard,
   Droplets,
@@ -15,22 +15,25 @@ import {
   Lock,
   FlaskConical,
   Cable,
+  Search,
 } from 'lucide-react';
 import { api, getStoredUser, type AuthUser } from './api/client';
 import type { OverviewResponse } from './types';
 import { CopilotDrawer } from './components/CopilotDrawer';
 import { AuthModal } from './components/AuthModal';
-import { SeasonBoard } from './pages/SeasonBoard';
-import { DyeHouseRft } from './pages/DyeHouseRft';
-import { VisionInspection } from './pages/VisionInspection';
-import { ShopFloor } from './pages/ShopFloor';
-import { TnaMaterials } from './pages/TnaMaterials';
-import { DispatchAql } from './pages/DispatchAql';
-import { AiWorkforce } from './pages/AiWorkforce';
-import { ApiMcpHub } from './pages/ApiMcpHub';
-import { GovernanceAdmin } from './pages/GovernanceAdmin';
-import { FloorSmeLab } from './pages/FloorSmeLab';
-import { IntegrationsOps } from './pages/IntegrationsOps';
+import { CommandPalette } from './components/CommandPalette';
+
+const SeasonBoard = lazy(() => import('./pages/SeasonBoard').then((m) => ({ default: m.SeasonBoard })));
+const DyeHouseRft = lazy(() => import('./pages/DyeHouseRft').then((m) => ({ default: m.DyeHouseRft })));
+const VisionInspection = lazy(() => import('./pages/VisionInspection').then((m) => ({ default: m.VisionInspection })));
+const ShopFloor = lazy(() => import('./pages/ShopFloor').then((m) => ({ default: m.ShopFloor })));
+const TnaMaterials = lazy(() => import('./pages/TnaMaterials').then((m) => ({ default: m.TnaMaterials })));
+const DispatchAql = lazy(() => import('./pages/DispatchAql').then((m) => ({ default: m.DispatchAql })));
+const AiWorkforce = lazy(() => import('./pages/AiWorkforce').then((m) => ({ default: m.AiWorkforce })));
+const ApiMcpHub = lazy(() => import('./pages/ApiMcpHub').then((m) => ({ default: m.ApiMcpHub })));
+const GovernanceAdmin = lazy(() => import('./pages/GovernanceAdmin').then((m) => ({ default: m.GovernanceAdmin })));
+const FloorSmeLab = lazy(() => import('./pages/FloorSmeLab').then((m) => ({ default: m.FloorSmeLab })));
+const IntegrationsOps = lazy(() => import('./pages/IntegrationsOps').then((m) => ({ default: m.IntegrationsOps })));
 
 const NAV_ITEMS = [
   { path: '/', label: 'Season & RFT Board', icon: LayoutDashboard },
@@ -51,6 +54,7 @@ export default function App() {
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(() => getStoredUser());
   const [syncing, setSyncing] = useState(false);
   const [agentBanner, setAgentBanner] = useState<string | null>(null);
@@ -82,6 +86,44 @@ export default function App() {
   useEffect(() => {
     refreshOverview();
   }, [refreshOverview]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const commandItems = useMemo(
+    () => [
+      ...NAV_ITEMS.map((n) => ({
+        id: `nav-${n.path}`,
+        label: n.label,
+        group: 'Workspace',
+        hint: n.path,
+        onSelect: () => navigate(n.path),
+      })),
+      {
+        id: 'act-copilot',
+        label: 'Open Ask TexRFT AI Copilot',
+        group: 'AI Action',
+        hint: 'Natural-language RFT Q&A',
+        onSelect: () => setCopilotOpen(true),
+      },
+      {
+        id: 'act-auth',
+        label: 'Switch Mill Role / Sign In (RBAC)',
+        group: 'Security',
+        hint: 'Owner, Master Dyer, QC Lead, Supervisor, Merchandiser',
+        onSelect: () => setAuthOpen(true),
+      },
+    ],
+    [navigate]
+  );
 
   async function quickRunShadeAgent() {
     setSyncing(true);
@@ -202,6 +244,17 @@ export default function App() {
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
+                onClick={() => setCmdOpen(true)}
+                aria-label="Open Quick Command Palette"
+                className="hidden min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 lg:inline-flex"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span>Quick Jump</span>
+                <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-400 ring-1 ring-slate-200">
+                  ⌘K
+                </kbd>
+              </button>
+              <button
                 onClick={() => setAuthOpen(true)}
                 aria-label="Sign in or switch mill role"
                 className={`inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
@@ -275,6 +328,18 @@ export default function App() {
 
           {/* Routed Page */}
           <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-16 sm:p-6 sm:pb-16">
+            <Suspense
+              fallback={
+                <div className="space-y-4 py-6">
+                  <div className="h-7 w-64 animate-pulse rounded-lg bg-slate-200" />
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    {[1, 2, 3, 4].map((i) => (
+                      <div key={i} className="h-28 animate-pulse rounded-xl bg-white ring-1 ring-slate-200" />
+                    ))}
+                  </div>
+                </div>
+              }
+            >
             {route === '/dyeing' ? (
               <DyeHouseRft onGlobalRefresh={refreshOverview} onRequireAuth={() => setAuthOpen(true)} />
             ) : route === '/vision' ? (
@@ -303,6 +368,7 @@ export default function App() {
                 onRequireAuth={() => setAuthOpen(true)}
               />
             )}
+            </Suspense>
           </main>
         </div>
       </div>
@@ -334,6 +400,7 @@ export default function App() {
         onClose={() => setAuthOpen(false)}
         onAuthChange={setAuthUser}
       />
+      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} items={commandItems} />
     </div>
   );
 }

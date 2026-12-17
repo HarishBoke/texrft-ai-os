@@ -164,6 +164,28 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["line_id", "operator_name", "operation_name", "style_code", "defects_found"],
         },
     },
+    {
+        "name": "list_rft_skills",
+        "description": "List all plug-and-play Textile RFT AI Skills available for automated execution.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "execute_rft_skill",
+        "description": "Execute a named Textile RFT AI Skill (skill-shade-remedy, skill-yarn-quarantine, skill-cut-gate-audit, skill-tls-red-response, skill-aql-dispatch-pack, skill-erp-po-sync).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "skill_id": {"type": "string"},
+                "query": {"type": "string"},
+            },
+            "required": ["skill_id"],
+        },
+    },
+    {
+        "name": "list_connector_catalog",
+        "description": "List all plug-and-play mill hardware, ERP, AI, alerting, and observability connectors.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
 ]
 
 MCP_RESOURCES: list[dict[str, Any]] = [
@@ -377,6 +399,19 @@ def handle_mcp_jsonrpc(req: dict[str, Any], conn: sqlite3.Connection) -> dict[st
                 )
                 conn.commit()
                 return ok(_tool_result({"audit_id": aid, "light": light, "action_required": action_req}))
+
+            if name == "list_rft_skills":
+                from backend.skills_registry import RFT_SKILLS
+                return ok(_tool_result({"skills": RFT_SKILLS, "count": len(RFT_SKILLS)}))
+
+            if name == "execute_rft_skill":
+                from backend.skills_registry import execute_skill_logic
+                res = execute_skill_logic(str(args["skill_id"]), {"query": args.get("query")}, conn)
+                return ok(_tool_result(res))
+
+            if name == "list_connector_catalog":
+                from backend.skills_registry import CONNECTOR_CATALOG
+                return ok(_tool_result({"connectors": CONNECTOR_CATALOG, "count": len(CONNECTOR_CATALOG)}))
 
             return err(-32601, f"Unknown MCP tool: {name}")
         except Exception as exc:

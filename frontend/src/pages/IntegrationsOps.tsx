@@ -26,6 +26,9 @@ export function IntegrationsOps({ onRequireAuth }: Props) {
   const [history, setHistory] = useState<Array<Record<string, unknown>>>([]);
   const [connectors, setConnectors] = useState<Array<Record<string, string>>>([]);
   const [edgeAgents, setEdgeAgents] = useState<Array<Record<string, string>>>([]);
+  const [skills, setSkills] = useState<Array<Record<string, unknown>>>([]);
+  const [catalog, setCatalog] = useState<Array<Record<string, string>>>([]);
+  const [skillResult, setSkillResult] = useState<string>('');
   const [erpOutput, setErpOutput] = useState<string>('');
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -39,10 +42,12 @@ export function IntegrationsOps({ onRequireAuth }: Props) {
 
   const load = useCallback(async () => {
     try {
-      const [l, a, e] = await Promise.all([
+      const [l, a, e, s, c] = await Promise.all([
         api.getLlmConfig(),
         api.getAlertChannels(),
         api.getErpConnectors(),
+        api.getSkills(),
+        api.getConnectorCatalog(),
       ]);
       setLlm({
         provider: String(l.config.provider || 'deterministic'),
@@ -54,6 +59,8 @@ export function IntegrationsOps({ onRequireAuth }: Props) {
       setHistory(a.history);
       setConnectors(e.connectors);
       setEdgeAgents(e.edge_agents);
+      setSkills(s.skills);
+      setCatalog(c.connectors);
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : String(ex));
     }
@@ -166,6 +173,17 @@ export function IntegrationsOps({ onRequireAuth }: Props) {
     }
   }
 
+  async function runRftSkill(skillId: string) {
+    setErr(null);
+    try {
+      const res = await api.executeSkill(skillId, {});
+      setMsg(`Skill ${skillId}: ${res.summary}`);
+      setSkillResult(JSON.stringify(res, null, 2));
+    } catch (ex) {
+      handleAuthErr(ex);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div>
@@ -191,6 +209,47 @@ export function IntegrationsOps({ onRequireAuth }: Props) {
           {err}
         </div>
       )}
+
+      {/* Row 0: Plug-and-Play RFT AI Skills & Connector Catalog */}
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-sm font-bold text-slate-900">
+              Plug-and-Play Textile RFT AI Skills ({skills.length}) &amp; Connector Catalog ({catalog.length})
+            </div>
+            <p className="text-slate-500">
+              Callable from UI, REST (<code className="font-mono">/api/v1/skills</code>), or native MCP (<code className="font-mono">execute_rft_skill</code>).
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {skills.map((sk) => (
+            <div key={String(sk.id)} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-3">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-800">
+                    {String(sk.category)}
+                  </span>
+                </div>
+                <div className="mt-1.5 font-semibold text-slate-900">{String(sk.name)}</div>
+                <div className="mt-1 text-[11px] text-slate-600">{String(sk.description)}</div>
+              </div>
+              <button
+                onClick={() => runRftSkill(String(sk.id))}
+                className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 font-semibold text-white hover:bg-slate-800"
+              >
+                <Play className="h-3 w-3" />
+                Execute Skill
+              </button>
+            </div>
+          ))}
+        </div>
+        {skillResult && (
+          <pre className="max-h-56 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[11px] text-blue-200">
+            {skillResult}
+          </pre>
+        )}
+      </div>
 
       {/* Row 1: Pluggable Open-Source LLM + Production Stack */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

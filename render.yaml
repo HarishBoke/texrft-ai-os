@@ -1,0 +1,36 @@
+# TexRFT AI — Independent Render Production Blueprint
+# Includes autoscaling web service, health checks, auto-generated JWT secret,
+# and managed Render PostgreSQL for zero-lock-in production deployments.
+
+services:
+  - type: web
+    name: texrft-ai-os
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: standard
+    region: singapore
+    healthCheckPath: /health
+    autoDeploy: true
+    scaling:
+      minInstances: 1
+      maxInstances: 4
+      targetMemoryPercent: 75
+      targetCPUPercent: 70
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: TEXRFT_JWT_SECRET
+        generateValue: true
+      - key: TEXRFT_LLM_PROVIDER
+        value: deterministic
+      - key: TEXRFT_DATABASE_URL
+        fromDatabase:
+          name: texrft-postgres
+          property: connectionString
+
+databases:
+  - name: texrft-postgres
+    plan: basic-256mb
+    region: singapore
+    databaseName: texrft
+    user: texrft

@@ -273,7 +273,7 @@ def test_phase1_floor_sme_and_mcp_tools(client):
         headers={"X-API-Key": "texrft_live_demo_rft_key_2026"},
     )
     assert mcp_list.status_code == 200
-    assert len(mcp_list.json()["result"]["tools"]) == 11
+    assert len(mcp_list.json()["result"]["tools"]) >= 11
 
     mcp_trace = client.post(
         "/mcp",
@@ -376,3 +376,45 @@ def test_phase2_and_phase3_platform_edge_erp(client):
     )
     assert odoo.status_code == 200
     assert odoo.json()["payload"]["connector"] == "odoo_json"
+
+
+def test_skills_and_connectors_api_and_mcp(client):
+    owner_headers = _login_headers(client, "jignesh@taptitextiles.in")
+
+    sk = client.get("/api/v1/skills")
+    assert sk.status_code == 200
+    assert sk.json()["count"] == 6
+
+    ex = client.post(
+        "/api/v1/skills/skill-shade-remedy/execute",
+        json={"params": {}},
+        headers=owner_headers,
+    )
+    assert ex.status_code == 200
+    assert "drifted dye batch" in ex.json()["summary"]
+
+    cat = client.get("/api/v1/connectors/catalog")
+    assert cat.status_code == 200
+    assert cat.json()["count"] >= 10
+
+    # Verify all 14 native MCP tools
+    mcp_list = client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 99, "method": "tools/list", "params": {}},
+        headers={"X-API-Key": "texrft_live_demo_rft_key_2026"},
+    )
+    assert mcp_list.status_code == 200
+    assert len(mcp_list.json()["result"]["tools"]) == 14
+
+    mcp_skill = client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 100,
+            "method": "tools/call",
+            "params": {"name": "execute_rft_skill", "arguments": {"skill_id": "skill-aql-dispatch-pack"}},
+        },
+        headers={"X-API-Key": "texrft_live_demo_rft_key_2026"},
+    )
+    assert mcp_skill.status_code == 200
+    assert "AQL 2.5" in mcp_skill.json()["result"]["structuredContent"]["summary"]
