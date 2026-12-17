@@ -133,3 +133,76 @@ class CreateStyleOrderRequest(BaseModel):
     ex_factory_date: str = Field(default="15 Feb")
     days_to_dispatch: int = Field(default=30, ge=1)
     order_value_inr: int = Field(default=1500000, gt=0)
+
+
+class CreateGenealogyRequest(BaseModel):
+    yarn_lot_id: str = Field(min_length=2)
+    yarn_supplier: str = Field(min_length=2)
+    greige_roll_id: str = Field(min_length=2)
+    dye_batch_id: str = Field(min_length=2)
+    fabric_roll_id: str = Field(min_length=2)
+    cut_lot_id: str = Field(min_length=2)
+    style_code: str = Field(min_length=2)
+    carton_batch: str = Field(default="PENDING")
+
+
+class QuarantineLotRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=240)
+    cascade_yarn_lot: bool = Field(default=True)
+
+
+class CreateLabDipRequest(BaseModel):
+    style_code: str
+    shade_name: str
+    buyer: str
+    option_code: str = Field(default="Opt A")
+    delta_e_d65: float = Field(ge=0, le=10)
+    delta_e_tl84: float = Field(ge=0, le=10)
+    delta_e_cwf: float = Field(ge=0, le=10)
+
+
+class LabDipDecisionRequest(BaseModel):
+    status: Literal["approved", "rejected"]
+
+
+class CreateDyeProcessLogRequest(BaseModel):
+    batch_id: str
+    water_hardness_ppm: float = Field(ge=0, le=500)
+    tds_ppm: float = Field(ge=0, le=5000)
+    bath_ph: float = Field(ge=1, le=14)
+    liquor_ratio: float = Field(ge=3, le=20)
+    steam_bar: float = Field(ge=0, le=15)
+    temp_peak_c: float = Field(ge=20, le=145)
+
+
+class CreateReleaseGateRequest(BaseModel):
+    roll_code: str
+    style_code: str
+    delta_e_left_center: float = Field(ge=0, le=5)
+    delta_e_right_center: float = Field(ge=0, le=5)
+    warp_shrinkage_pct: float = Field(ge=-15, le=15)
+    weft_shrinkage_pct: float = Field(ge=-15, le=15)
+    gsm_target: float = Field(gt=0)
+    gsm_actual: float = Field(gt=0)
+    marker_synced: bool = Field(default=False)
+
+
+class CreateTrafficLightRequest(BaseModel):
+    line_id: str
+    operator_name: str
+    operation_name: str
+    style_code: str
+    pieces_checked: int = Field(default=7, ge=1, le=30)
+    defects_found: int = Field(ge=0, le=30)
+    defect_notes: str = Field(default="")
+    client_offline_id: Optional[str] = None
+
+
+class CreateComplianceTestRequest(BaseModel):
+    style_code: str
+    standard: str
+    category: str
+    measured_value: str
+    spec_limit: str
+    result: Literal["PASS", "FAIL", "PENDING"]
+    lab_name: str = Field(default="Tapti In-House Lab")

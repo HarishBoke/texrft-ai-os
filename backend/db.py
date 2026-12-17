@@ -218,6 +218,95 @@ def init_db() -> None:
             detail TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS lot_genealogy (
+            id TEXT PRIMARY KEY,
+            yarn_lot_id TEXT NOT NULL,
+            yarn_supplier TEXT NOT NULL,
+            greige_roll_id TEXT NOT NULL,
+            dye_batch_id TEXT NOT NULL,
+            fabric_roll_id TEXT NOT NULL,
+            cut_lot_id TEXT NOT NULL,
+            style_code TEXT NOT NULL,
+            carton_batch TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            quarantine_reason TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS lab_dips (
+            id TEXT PRIMARY KEY,
+            style_code TEXT NOT NULL,
+            shade_name TEXT NOT NULL,
+            buyer TEXT NOT NULL,
+            option_code TEXT NOT NULL,
+            delta_e_d65 REAL NOT NULL,
+            delta_e_tl84 REAL NOT NULL,
+            delta_e_cwf REAL NOT NULL,
+            metamerism_index REAL NOT NULL,
+            metamerism_flag INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'submitted',
+            bulk_recipe_locked INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS dye_process_logs (
+            id TEXT PRIMARY KEY,
+            batch_id TEXT NOT NULL,
+            water_hardness_ppm REAL NOT NULL,
+            tds_ppm REAL NOT NULL,
+            bath_ph REAL NOT NULL,
+            liquor_ratio REAL NOT NULL,
+            steam_bar REAL NOT NULL,
+            temp_peak_c REAL NOT NULL,
+            gate_status TEXT NOT NULL,
+            gate_notes TEXT NOT NULL,
+            logged_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS fabric_release_gates (
+            id TEXT PRIMARY KEY,
+            roll_code TEXT NOT NULL,
+            style_code TEXT NOT NULL,
+            delta_e_left_center REAL NOT NULL,
+            delta_e_right_center REAL NOT NULL,
+            shade_band TEXT NOT NULL,
+            warp_shrinkage_pct REAL NOT NULL,
+            weft_shrinkage_pct REAL NOT NULL,
+            gsm_target REAL NOT NULL,
+            gsm_actual REAL NOT NULL,
+            marker_synced INTEGER NOT NULL DEFAULT 0,
+            cut_release_status TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS traffic_light_audits (
+            id TEXT PRIMARY KEY,
+            line_id TEXT NOT NULL,
+            operator_name TEXT NOT NULL,
+            operation_name TEXT NOT NULL,
+            style_code TEXT NOT NULL,
+            pieces_checked INTEGER NOT NULL DEFAULT 7,
+            defects_found INTEGER NOT NULL DEFAULT 0,
+            defect_notes TEXT NOT NULL DEFAULT '',
+            light TEXT NOT NULL,
+            action_required TEXT NOT NULL,
+            audited_by TEXT NOT NULL,
+            client_offline_id TEXT UNIQUE,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS compliance_tests (
+            id TEXT PRIMARY KEY,
+            style_code TEXT NOT NULL,
+            standard TEXT NOT NULL,
+            category TEXT NOT NULL,
+            measured_value TEXT NOT NULL,
+            spec_limit TEXT NOT NULL,
+            result TEXT NOT NULL,
+            lab_name TEXT NOT NULL,
+            tested_at TEXT NOT NULL
+        );
         """
     )
 
@@ -228,6 +317,10 @@ def init_db() -> None:
     cur.execute("SELECT COUNT(*) FROM users")
     if cur.fetchone()[0] == 0:
         _seed_auth(conn)
+
+    cur.execute("SELECT COUNT(*) FROM lot_genealogy")
+    if cur.fetchone()[0] == 0:
+        _seed_floor_sme(conn)
 
     conn.commit()
     conn.close()
@@ -676,3 +769,55 @@ def record_audit(
 
 def rows_to_dicts(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
+
+
+def _seed_floor_sme(conn: sqlite3.Connection) -> None:
+    now = _now_iso()
+    genealogy = [
+        ("GEN-01", "YL-26-4401 (30s Combed Cotton)", "Vardhman Yarns", "GR-8841", "DB-4091", "RL-26-8841", "CL-2409", "SW-12", "CTN-26-110", "active", "", now),
+        ("GEN-02", "YL-26-4401 (30s Combed Cotton)", "Vardhman Yarns", "GR-8842", "DB-4091", "RL-26-8842", "CL-2410", "SW-12", "HOLD", "quarantined", "High 4-pt defects (31.5 pts) + 3.8% warp shrinkage", now),
+        ("GEN-03", "YL-26-4418 (190T Ripstop Nylon)", "Century Enka", "GR-8810", "DB-4088", "RL-26-8810", "CL-2395", "RP-14", "CTN-26-081", "active", "", now),
+        ("GEN-04", "YL-26-4422 (210T Polyester PU)", "Reliance Recron", "GR-8825", "DB-4092", "RL-26-8825", "CL-2401", "RS-22", "CTN-26-094", "active", "", now),
+        ("GEN-05", "YL-26-4430 (200T Kids PVC-Free)", "Surat Polytex", "GR-8833", "DB-4089", "RL-26-8833", "CL-2404", "KC-08", "CTN-26-099", "active", "", now),
+    ]
+    conn.executemany("INSERT INTO lot_genealogy VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", genealogy)
+
+    lab_dips = [
+        ("LD-901", "SW-12", "School Navy 19-4024", "Satluj Uniform House", "Opt B", 0.42, 0.51, 0.48, 0.09, 0, "approved", 1, now),
+        ("LD-902", "RS-22", "Hi-Vis Olive 18-0521", "Vaigai Riders Gear", "Opt A", 0.61, 1.14, 0.92, 0.53, 1, "submitted", 0, now),
+        ("LD-903", "RP-14", "Monsoon Teal 18-4726", "Mazhai Retail", "Opt C", 0.31, 0.38, 0.35, 0.07, 0, "approved", 1, now),
+        ("LD-904", "KC-08", "Sunshine Yellow 13-0859", "Chinnu Kids Stores", "Opt A", 0.55, 0.62, 0.59, 0.07, 0, "submitted", 0, now),
+    ]
+    conn.executemany("INSERT INTO lab_dips VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", lab_dips)
+
+    process_logs = [
+        ("PRC-01", "DB-4091", 68.0, 410.0, 11.2, 8.2, 4.4, 62.5, "BLOCK", "Water hardness 68 ppm (>50 ppm limit) & pH 11.2 — likely cause of ΔE 1.72 drift", now),
+        ("PRC-02", "DB-4088", 24.0, 185.0, 5.2, 6.0, 5.1, 130.0, "PASS", "Soft water & liquor ratio 1:6 within spec; first-pass RFT achieved", now),
+        ("PRC-03", "DB-4092", 54.0, 340.0, 5.8, 7.8, 4.7, 128.0, "WARN", "Water hardness slightly elevated (54 ppm); sequestering agent +0.5 g/L advised", now),
+    ]
+    conn.executemany("INSERT INTO dye_process_logs VALUES (?,?,?,?,?,?,?,?,?,?,?)", process_logs)
+
+    release_gates = [
+        ("FRG-01", "RL-26-8810", "RP-14", 0.21, 0.24, "Band A1", -1.4, -1.2, 115.0, 116.2, 1, "released", now),
+        ("FRG-02", "RL-26-8841", "SW-12", 0.34, 0.38, "Band A1", -2.1, -1.8, 240.0, 242.0, 1, "released", now),
+        ("FRG-03", "RL-26-8842", "SW-12", 0.64, 0.58, "Hold", -3.8, -3.4, 240.0, 251.5, 0, "blocked_csc", now),
+        ("FRG-04", "RL-26-8825", "RS-22", 0.29, 0.31, "Band A2", -3.2, -2.6, 145.0, 146.5, 0, "blocked_shrinkage", now),
+    ]
+    conn.executemany("INSERT INTO fabric_release_gates VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", release_gates)
+
+    tls_audits = [
+        ("TLS-01", "L-STITCH-2", "Ramesh Solanki", "Hot-Melt Seam Taping", "RS-22", 7, 2, "2/7 micro-bubbles at shoulder seam junction", "RED", "STOP operation · Recalibrate roller pressure & 100% check last 30 pcs", "Keval Shah", "seed-tls-1", now),
+        ("TLS-02", "L-STITCH-2", "Kavita Parmar", "Zipper Fly Attach", "SW-12", 7, 1, "1/7 uneven topstitch tension", "YELLOW", "Supervisor 5-min coaching & re-audit in 60 min", "Keval Shah", "seed-tls-2", now),
+        ("TLS-03", "L-STITCH-1", "Dinesh Patel", "Hood Drawcord Hem", "RP-14", 7, 0, "Zero defects across 7 consecutive pieces", "GREEN", "Continue production · Next roving check in 2 hrs", "Kiran Joshi", "seed-tls-3", now),
+        ("TLS-04", "L-FINISH-1", "Meena Rathod", "Kids Snap Button Pull Test", "KC-08", 7, 0, "All 7 snaps passed 90N pull test", "GREEN", "Continue production · Log kids safety batch", "Kiran Joshi", "seed-tls-4", now),
+    ]
+    conn.executemany("INSERT INTO traffic_light_audits VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", tls_audits)
+
+    compliance = [
+        ("CMP-01", "RP-14", "ISO 811 Hydrostatic Head", "Waterproofness", "5,400 mm H2O", "≥ 5,000 mm H2O", "PASS", "Tapti In-House Lab", now),
+        ("CMP-02", "RS-22", "ASTM D1683 Seam-Tape Bond", "Seam Integrity", "16.2 N/25mm", "≥ 20.0 N/25mm", "FAIL", "Tapti In-House Lab", now),
+        ("CMP-03", "SW-12", "ISO 105-C06 Wash Fastness", "Color Fastness", "Grade 4-5", "≥ Grade 4", "PASS", "SGS Surat", now),
+        ("CMP-04", "KC-08", "EN 71 / Needle Metal-Free Policy", "Kids Safety", "0 broken needles · 1.0mm Fe pass", "Zero ferrous metal", "PASS", "Tapti QC Gate", now),
+        ("CMP-05", "SW-12", "ZDHC MRSL v3.1 / OEKO-TEX 100", "Chemical Safety", "Compliant Lot Cert #OT-26-881", "MRSL Level 3", "PASS", "Hohenstein India", now),
+    ]
+    conn.executemany("INSERT INTO compliance_tests VALUES (?,?,?,?,?,?,?,?,?)", compliance)

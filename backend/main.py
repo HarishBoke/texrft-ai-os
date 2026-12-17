@@ -59,6 +59,7 @@ from backend.rft_engine import (
 )
 from backend.scheduler import execute_scheduled_job, list_schedules, start_scheduler, stop_scheduler
 from backend.spectro_parser import parse_spectro_file
+from backend.floor_sme import router as floor_sme_router
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
@@ -96,6 +97,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(floor_sme_router)
 
 
 @app.get("/health")

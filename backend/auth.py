@@ -146,3 +146,27 @@ def require_permission(perm: str):
             conn.close()
 
     return Depends(_dep)
+
+
+def require_roles(*allowed_roles: str):
+    def _dep(authorization: Optional[str] = Header(default=None)) -> dict[str, Any]:
+        if not authorization:
+            raise HTTPException(
+                status_code=401,
+                detail="Authentication required. Sign in via /api/v1/auth/login or pass a Bearer API key.",
+            )
+        conn = get_conn()
+        try:
+            user = authenticate_bearer(authorization, conn)
+            if not user:
+                raise HTTPException(status_code=401, detail="Authentication required")
+            if user["role"] not in allowed_roles and user["role"] != "owner":
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Role '{user['role']}' is not authorized. Allowed: {', '.join(allowed_roles)}.",
+                )
+            return user
+        finally:
+            conn.close()
+
+    return _dep

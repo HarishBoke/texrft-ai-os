@@ -92,7 +92,7 @@ def test_api_key_lifecycle_and_mcp_auth(client: TestClient):
         headers={"Authorization": f"Bearer {raw_key}"},
     )
     assert mcp_ok.status_code == 200
-    assert len(mcp_ok.json()["result"]["tools"]) == 8
+    assert len(mcp_ok.json()["result"]["tools"]) >= 11
 
     # Revoke key and verify rejection
     rev = client.delete(f"/api/v1/api-keys/{key_id}", headers=owner_headers)
@@ -190,3 +190,100 @@ def test_vision_floor_and_schedules(client: TestClient):
     run_s = client.post("/api/v1/schedules/job-dye-telemetry/run", headers=sup_headers)
     assert run_s.status_code == 200
     assert run_s.json()["agent_id"] == "agent-shade"
+
+
+def test_phase1_floor_sme_and_mcp_tools(client):
+    # 1. Summary + Yarn Lot trace
+    res = client.get("/api/v1/floor-sme/summary?query=YL-26-4401")
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["genealogy"]) == 2
+    assert body["kpis"]["metamerism_alerts"] >= 1
+
+    # 2. Cascade quarantine requires auth and updates all matching yarn lot rows
+    qc_headers = _login_headers(client, "kiran@taptitextiles.in")
+    q = client.post(
+        "/api/v1/floor-sme/genealogy/GEN-01/quarantine",
+        json={"reason": "Shade variance in yarn lot", "cascade_yarn_lot": True},
+        headers=qc_headers,
+    )
+    assert q.status_code == 200
+    assert q.json()["affected_lots"] == 2
+
+    # 3. Multi-illuminant lab-dip metamerism detection
+    dyer_headers = _login_headers(client, "meera@taptitextiles.in")
+    ld = client.post(
+        "/api/v1/floor-sme/lab-dips",
+        json={
+            "style_code": "SW-12",
+            "shade_name": "Test Navy",
+            "buyer": "Satluj",
+            "option_code": "Opt D",
+            "delta_e_d65": 0.40,
+            "delta_e_tl84": 0.95,
+            "delta_e_cwf": 0.88,
+        },
+        headers=dyer_headers,
+    )
+    assert ld.status_code == 200
+    assert ld.json()["lab_dip"]["metamerism_flag"] == 1
+
+    # 4. Pre-dyeing water hardness gate blocks > 60 ppm
+    wg = client.post(
+        "/api/v1/floor-sme/process-checks",
+        json={
+            "batch_id": "DB-4091",
+            "water_hardness_ppm": 72.0,
+            "tds_ppm": 480.0,
+            "bath_ph": 10.9,
+            "liquor_ratio": 8.0,
+            "steam_bar": 4.5,
+            "temp_peak_c": 60.0,
+        },
+        headers=dyer_headers,
+    )
+    assert wg.status_code == 200
+    assert wg.json()["process_log"]["gate_status"] == "BLOCK"
+
+    # 5. Offline-idempotent 7-piece Traffic-Light QC audit
+    sup_headers = _login_headers(client, "keval@taptitextiles.in")
+    tls_payload = {
+        "line_id": "L-STITCH-2",
+        "operator_name": "Suresh Makwana",
+        "operation_name": "Hot-Melt Seam Taping",
+        "style_code": "RS-22",
+        "pieces_checked": 7,
+        "defects_found": 2,
+        "defect_notes": "Seam bubble",
+        "client_offline_id": "offline-test-uuid-001",
+    }
+    t1 = client.post("/api/v1/floor-sme/traffic-light", json=tls_payload, headers=sup_headers)
+    assert t1.status_code == 200
+    assert t1.json()["audit"]["light"] == "RED"
+    assert t1.json()["deduplicated"] is False
+
+    t2 = client.post("/api/v1/floor-sme/traffic-light", json=tls_payload, headers=sup_headers)
+    assert t2.status_code == 200
+    assert t2.json()["deduplicated"] is True
+
+    # 6. Phase 1 MCP tools (now 11 tools total)
+    mcp_list = client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 11, "method": "tools/list", "params": {}},
+        headers={"X-API-Key": "texrft_live_demo_rft_key_2026"},
+    )
+    assert mcp_list.status_code == 200
+    assert len(mcp_list.json()["result"]["tools"]) == 11
+
+    mcp_trace = client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 12,
+            "method": "tools/call",
+            "params": {"name": "trace_lot_genealogy", "arguments": {"query": "DB-4091"}},
+        },
+        headers={"X-API-Key": "texrft_live_demo_rft_key_2026"},
+    )
+    assert mcp_trace.status_code == 200
+    assert mcp_trace.json()["result"]["structuredContent"]["matched_lots"] == 2

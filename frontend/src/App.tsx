@@ -13,6 +13,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Lock,
+  FlaskConical,
 } from 'lucide-react';
 import { api, getStoredUser, type AuthUser } from './api/client';
 import type { OverviewResponse } from './types';
@@ -27,12 +28,14 @@ import { DispatchAql } from './pages/DispatchAql';
 import { AiWorkforce } from './pages/AiWorkforce';
 import { ApiMcpHub } from './pages/ApiMcpHub';
 import { GovernanceAdmin } from './pages/GovernanceAdmin';
+import { FloorSmeLab } from './pages/FloorSmeLab';
 
 const NAV_ITEMS = [
   { path: '/', label: 'Season & RFT Board', icon: LayoutDashboard },
   { path: '/dyeing', label: 'Dye-House Shade RFT', icon: Droplets },
   { path: '/vision', label: '4-Point Vision QC', icon: Eye },
   { path: '/floor', label: 'Shop Floor & DHU', icon: Activity },
+  { path: '/floor-sme', label: 'Mill Floor SME & Lab', icon: FlaskConical },
   { path: '/tna', label: 'TNA & Material Cover', icon: Calendar },
   { path: '/dispatch', label: 'BOM & AQL Dispatch', icon: Truck },
   { path: '/ai', label: 'AI Workforce', icon: Bot },
@@ -275,6 +278,8 @@ export default function App() {
               <VisionInspection onGlobalRefresh={refreshOverview} />
             ) : route === '/floor' ? (
               <ShopFloor onGlobalRefresh={refreshOverview} />
+            ) : route === '/floor-sme' ? (
+              <FloorSmeLab onGlobalRefresh={refreshOverview} onRequireAuth={() => setAuthOpen(true)} />
             ) : route === '/tna' ? (
               <TnaMaterials onGlobalRefresh={refreshOverview} />
             ) : route === '/dispatch' ? (

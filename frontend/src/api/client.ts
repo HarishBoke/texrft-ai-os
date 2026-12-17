@@ -309,6 +309,48 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params: params || {} }),
     }),
+
+  // Phase 1 Textile Floor SME
+  getFloorSme: (query?: string) =>
+    request<Record<string, unknown>>(
+      query ? `/api/v1/floor-sme/summary?query=${encodeURIComponent(query)}` : '/api/v1/floor-sme/summary'
+    ),
+
+  quarantineLot: (lotId: string, reason: string, cascade_yarn_lot = true) =>
+    request<{ status: string; affected_lots: number; yarn_lot_id: string }>(
+      `/api/v1/floor-sme/genealogy/${lotId}/quarantine`,
+      { method: 'POST', body: JSON.stringify({ reason, cascade_yarn_lot }) }
+    ),
+
+  createLabDip: (payload: Record<string, unknown>) =>
+    request<{ lab_dip: Record<string, unknown> }>('/api/v1/floor-sme/lab-dips', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  decideLabDip: (id: string, status: 'approved' | 'rejected') =>
+    request<{ lab_dip: Record<string, unknown> }>(`/api/v1/floor-sme/lab-dips/${id}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
+  createProcessCheck: (payload: Record<string, unknown>) =>
+    request<{ process_log: Record<string, unknown> }>('/api/v1/floor-sme/process-checks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  syncMarkerRelease: (gateId: string) =>
+    request<{ release_gate: Record<string, unknown> }>(
+      `/api/v1/floor-sme/release-gates/${gateId}/sync-marker`,
+      { method: 'POST' }
+    ),
+
+  logTrafficLight: (payload: Record<string, unknown>) =>
+    request<{ audit: Record<string, unknown>; deduplicated: boolean }>(
+      '/api/v1/floor-sme/traffic-light',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
 };
 
 export function formatInr(amount: number): string {

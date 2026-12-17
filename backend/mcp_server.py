@@ -120,6 +120,50 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["agent_id"],
         },
     },
+    {
+        "name": "trace_lot_genealogy",
+        "description": "Trace upstream/downstream textile lot genealogy across Yarn Lot -> Greige Roll -> Dye Batch -> Fabric Roll -> Cut Lot -> Style -> Carton.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Any yarn lot, dye batch, roll code, cut lot, or style code (e.g. YL-26-4401 or DB-4091)"}
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "evaluate_cut_release_gate",
+        "description": "Evaluate Center-Selvedge-Center (C-S-C) shade banding, wash shrinkage %, and GSM variance to determine if a fabric roll can be released to cutting.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "delta_e_left_center": {"type": "number"},
+                "delta_e_right_center": {"type": "number"},
+                "warp_shrinkage_pct": {"type": "number"},
+                "weft_shrinkage_pct": {"type": "number"},
+                "gsm_target": {"type": "number"},
+                "gsm_actual": {"type": "number"},
+                "marker_synced": {"type": "boolean"},
+            },
+            "required": ["delta_e_left_center", "delta_e_right_center", "warp_shrinkage_pct", "weft_shrinkage_pct", "gsm_target", "gsm_actual"],
+        },
+    },
+    {
+        "name": "log_traffic_light_audit",
+        "description": "Log a 7-piece inline roving QC audit on a sewing line and classify GREEN (0 defects), YELLOW (1 defect), or RED (2+ defects).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "line_id": {"type": "string"},
+                "operator_name": {"type": "string"},
+                "operation_name": {"type": "string"},
+                "style_code": {"type": "string"},
+                "defects_found": {"type": "integer"},
+                "defect_notes": {"type": "string"},
+            },
+            "required": ["line_id", "operator_name", "operation_name", "style_code", "defects_found"],
+        },
+    },
 ]
 
 MCP_RESOURCES: list[dict[str, Any]] = [
@@ -288,6 +332,51 @@ def handle_mcp_jsonrpc(req: dict[str, Any], conn: sqlite3.Connection) -> dict[st
             if name == "run_rft_ai_agent":
                 res = run_named_agent(str(args["agent_id"]), conn)
                 return ok(_tool_result(res))
+
+            if name == "trace_lot_genealogy":
+                q = f"%{str(args.get('query', '')).strip()}%"
+                lots = rows_to_dicts(
+                    conn.execute(
+                        """
+                        SELECT * FROM lot_genealogy
+                        WHERE yarn_lot_id LIKE ? OR greige_roll_id LIKE ? OR dye_batch_id LIKE ?
+                           OR fabric_roll_id LIKE ? OR cut_lot_id LIKE ? OR style_code LIKE ? OR carton_batch LIKE ?
+                        """,
+                        (q, q, q, q, q, q, q),
+                    ).fetchall()
+                )
+                return ok(_tool_result({"query": args.get("query"), "matched_lots": len(lots), "genealogy": lots}))
+
+            if name == "evaluate_cut_release_gate":
+                from backend.floor_sme import evaluate_cut_release
+                band, status = evaluate_cut_release(
+                    float(args["delta_e_left_center"]),
+                    float(args["delta_e_right_center"]),
+                    float(args["warp_shrinkage_pct"]),
+                    float(args["weft_shrinkage_pct"]),
+                    float(args["gsm_target"]),
+                    float(args["gsm_actual"]),
+                    bool(args.get("marker_synced", False)),
+                )
+                return ok(_tool_result({"shade_band": band, "cut_release_status": status, "can_cut": status == "released"}))
+
+            if name == "log_traffic_light_audit":
+                import uuid
+                from backend.db import _now_iso
+                from backend.floor_sme import classify_traffic_light
+                defects = int(args["defects_found"])
+                light, action_req = classify_traffic_light(defects)
+                aid = f"TLS-{uuid.uuid4().hex[:5].upper()}"
+                conn.execute(
+                    "INSERT INTO traffic_light_audits VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        aid, str(args["line_id"]), str(args["operator_name"]), str(args["operation_name"]),
+                        str(args["style_code"]), 7, defects, str(args.get("defect_notes", "")),
+                        light, action_req, "MCP Agent", None, _now_iso(),
+                    ),
+                )
+                conn.commit()
+                return ok(_tool_result({"audit_id": aid, "light": light, "action_required": action_req}))
 
             return err(-32601, f"Unknown MCP tool: {name}")
         except Exception as exc:
