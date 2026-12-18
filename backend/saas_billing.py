@@ -11,11 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.db import get_conn, rows_to_dicts
-from backend.security import (
+from backend.db import record_audit
+from backend.auth import (
     create_access_token,
-    get_current_user,
+    get_optional_user,
     hash_password,
-    record_audit,
 )
 
 router = APIRouter(tags=["SaaS Auth & Billing"])
@@ -178,17 +178,17 @@ def signup_account(req: SignupRequest) -> dict[str, Any]:
 
 
 @router.post("/api/v1/auth/refresh")
-def refresh_jwt_token(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+def refresh_jwt_token(user: dict | None = Depends(get_optional_user)) -> dict[str, Any]:
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required to refresh token.")
     token = create_access_token(
-        {"sub": user["id"], "email": user["email"], "name": user["name"], "role": user["role"]}
+        {"id": user["id"], "email": user["email"], "name": user["name"], "role": user["role"]}
     )
     return {"access_token": token, "token_type": "bearer", "user": user}
 
 
 @router.get("/api/v1/billing/summary")
-def get_billing_summary(user: dict | None = Depends(get_current_user)) -> dict[str, Any]:
+def get_billing_summary(user: dict | None = Depends(get_optional_user)) -> dict[str, Any]:
     gateways = {
         "stripe_configured": bool(os.environ.get("STRIPE_SECRET_KEY")),
         "cashfree_configured": bool(
@@ -229,7 +229,7 @@ def get_billing_summary(user: dict | None = Depends(get_current_user)) -> dict[s
 @router.post("/api/v1/billing/checkout")
 def checkout_plan_or_credits(
     req: CheckoutRequest,
-    user: dict | None = Depends(get_current_user),
+    user: dict | None = Depends(get_optional_user),
 ) -> dict[str, Any]:
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required for billing & credit upgrades.")
@@ -352,7 +352,7 @@ def checkout_plan_or_credits(
 @router.post("/api/v1/billing/consume-credit")
 def consume_credits(
     req: ConsumeCreditRequest,
-    user: dict | None = Depends(get_current_user),
+    user: dict | None = Depends(get_optional_user),
 ) -> dict[str, Any]:
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required.")
@@ -376,3 +376,4 @@ def consume_credits(
         conn.close()
 
     return {"ok": True, "credits_remaining": new_balance, "org_id": org["id"]}
+    token = create_access_token({"id": uid, "email": email, "name": req.name.strip(), "role": role})
