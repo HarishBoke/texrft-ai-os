@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Lock, X, ShieldCheck, LogOut, Building2, User } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Lock, X, ShieldCheck, LogOut, Building2, User, KeyRound, Mail } from 'lucide-react';
 import { api, clearAuthSession, setAuthSession, type AuthUser } from '../api/client';
 
 const DEMO_ROLES = [
@@ -21,14 +21,44 @@ export function AuthModal({
   onClose: () => void;
   onAuthChange: (u: AuthUser | null) => void;
 }) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [email, setEmail] = useState('jignesh@taptitextiles.in');
-  const [password, setPassword] = useState('TexRFT@2026');
+  const [demoMode, setDemoMode] = useState(true);
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot' | 'invite' | 'reset'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [tokenInput, setTokenInput] = useState('');
   const [name, setName] = useState('');
   const [accountType, setAccountType] = useState<'organization' | 'individual'>('organization');
   const [orgName, setOrgName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const params = new URLSearchParams(window.location.search);
+    const inv = params.get('invite');
+    const rst = params.get('reset');
+    if (inv) {
+      setMode('invite');
+      setTokenInput(inv);
+    } else if (rst) {
+      setMode('reset');
+      setTokenInput(rst);
+    }
+    api
+      .getSystemConfig()
+      .then((cfg) => {
+        setDemoMode(cfg.demo_mode);
+        if (cfg.demo_mode && !email && !inv && !rst) {
+          setEmail('jignesh@taptitextiles.in');
+          setPassword('TexRFT@2026');
+        } else if (!cfg.demo_mode && email === 'jignesh@taptitextiles.in') {
+          setEmail('');
+          setPassword('');
+        }
+      })
+      .catch(() => {});
+  }, [open]);
 
   if (!open) return null;
 
@@ -72,6 +102,61 @@ export function AuthModal({
     clearAuthSession();
     onAuthChange(null);
     onClose();
+  }
+
+  async function doForgot() {
+    setLoading(true);
+    setError(null);
+    setInfo(null);
+    try {
+      const res = await api.forgotPassword(email);
+      setInfo(res.message);
+      if (res.dev_reset_token) {
+        setTokenInput(res.dev_reset_token);
+        setMode('reset');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function doReset() {
+    setLoading(true);
+    setError(null);
+    setInfo(null);
+    try {
+      const res = await api.resetPassword(tokenInput, password);
+      setInfo(res.message);
+      setPassword('');
+      setMode('signin');
+      window.history.replaceState({}, '', window.location.pathname);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function doAcceptInvite() {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.acceptInvite({
+        token: tokenInput,
+        password,
+        name: name.trim() || undefined,
+      });
+      setAuthSession(res.access_token, res.user);
+      onAuthChange(res.user);
+      window.history.replaceState({}, '', window.location.pathname);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -176,6 +261,11 @@ export function AuthModal({
                   {error}
                 </div>
               )}
+              {info && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                  {info}
+                </div>
+              )}
               <button
                 type="submit"
                 disabled={loading}
@@ -183,8 +273,25 @@ export function AuthModal({
               >
                 {loading ? 'Signing in…' : 'Sign In with JWT'}
               </button>
+              <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500">
+                <button
+                  type="button"
+                  onClick={() => { setMode('forgot'); setError(null); setInfo(null); }}
+                  className="font-medium text-blue-700 hover:underline"
+                >
+                  Forgot password?
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMode('invite'); setError(null); setInfo(null); }}
+                  className="font-medium text-slate-600 hover:text-slate-900 hover:underline"
+                >
+                  Have an invite token?
+                </button>
+              </div>
             </form>
 
+            {demoMode && (
             <div className="mt-5 border-t border-slate-100 pt-4">
               <div className="mb-2 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
                 Quick Switch Mill Role (Tests Real Backend RBAC)
@@ -208,7 +315,124 @@ export function AuthModal({
                 ))}
               </div>
             </div>
+            )}
           </>
+        ) : mode === 'forgot' ? (
+          <form
+            onSubmit={(e) => { e.preventDefault(); doForgot(); }}
+            className="mt-4 space-y-3 text-xs"
+          >
+            <div className="flex items-center gap-2 font-semibold text-slate-800">
+              <Mail className="h-4 w-4 text-blue-700" /> Reset Password
+            </div>
+            <label className="block">
+              <span className="font-medium text-slate-700">Work Email</span>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 focus:border-blue-500 focus:bg-white"
+              />
+            </label>
+            {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">{error}</div>}
+            {info && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-800">{info}</div>}
+            <button
+              type="submit"
+              disabled={loading}
+              className="min-h-[40px] w-full rounded-lg bg-blue-700 py-2 font-semibold text-white hover:bg-blue-800 disabled:opacity-40"
+            >
+              {loading ? 'Sending…' : 'Send Reset Link'}
+            </button>
+            <button type="button" onClick={() => setMode('reset')} className="w-full text-center text-[11px] font-medium text-slate-600 hover:underline">
+              Already have a reset token? Enter it here
+            </button>
+          </form>
+        ) : mode === 'reset' ? (
+          <form
+            onSubmit={(e) => { e.preventDefault(); doReset(); }}
+            className="mt-4 space-y-3 text-xs"
+          >
+            <div className="flex items-center gap-2 font-semibold text-slate-800">
+              <KeyRound className="h-4 w-4 text-blue-700" /> Set New Password
+            </div>
+            <label className="block">
+              <span className="font-medium text-slate-700">Reset Token</span>
+              <input
+                required
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                placeholder="rst_..."
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-slate-900"
+              />
+            </label>
+            <label className="block">
+              <span className="font-medium text-slate-700">New Password (min 8 chars)</span>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900"
+              />
+            </label>
+            {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">{error}</div>}
+            <button
+              type="submit"
+              disabled={loading}
+              className="min-h-[40px] w-full rounded-lg bg-blue-700 py-2 font-semibold text-white hover:bg-blue-800 disabled:opacity-40"
+            >
+              {loading ? 'Updating…' : 'Update Password'}
+            </button>
+          </form>
+        ) : mode === 'invite' ? (
+          <form
+            onSubmit={(e) => { e.preventDefault(); doAcceptInvite(); }}
+            className="mt-4 space-y-3 text-xs"
+          >
+            <div className="flex items-center gap-2 font-semibold text-slate-800">
+              <ShieldCheck className="h-4 w-4 text-emerald-700" /> Accept Mill Team Invite
+            </div>
+            <label className="block">
+              <span className="font-medium text-slate-700">Invite Token</span>
+              <input
+                required
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                placeholder="inv_..."
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-slate-900"
+              />
+            </label>
+            <label className="block">
+              <span className="font-medium text-slate-700">Your Name (optional)</span>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Confirm full name"
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900"
+              />
+            </label>
+            <label className="block">
+              <span className="font-medium text-slate-700">Set Password (min 8 chars)</span>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900"
+              />
+            </label>
+            {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">{error}</div>}
+            <button
+              type="submit"
+              disabled={loading}
+              className="min-h-[40px] w-full rounded-lg bg-blue-700 py-2 font-semibold text-white hover:bg-blue-800 disabled:opacity-40"
+            >
+              {loading ? 'Activating…' : 'Activate Account & Sign In'}
+            </button>
+          </form>
         ) : (
           <form
             onSubmit={(e) => {

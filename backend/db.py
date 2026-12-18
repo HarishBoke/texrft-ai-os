@@ -508,6 +508,18 @@ def init_db() -> None:
             reference_id TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS user_tokens (
+            token_hash TEXT PRIMARY KEY,
+            email TEXT NOT NULL,
+            full_name TEXT NOT NULL DEFAULT '',
+            role TEXT NOT NULL DEFAULT 'floor_supervisor',
+            purpose TEXT NOT NULL,
+            invited_by TEXT NOT NULL DEFAULT '',
+            expires_at TEXT NOT NULL,
+            used_at TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
         """
     )
 

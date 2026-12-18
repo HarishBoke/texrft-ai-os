@@ -511,3 +511,76 @@ def test_self_serve_signup_multitenant_and_billing_credits(client):
     summary = client.get("/api/v1/billing/summary", headers=headers)
     assert summary.status_code == 200
     assert len(summary.json()["ledger"]) >= 3
+
+
+def test_pilot_security_hardening_invites_and_password_reset(client):
+    owner_headers = _login_headers(client, "jignesh@taptitextiles.in")
+
+    # 1. Public runtime config
+    cfg = client.get("/api/v1/system/config")
+    assert cfg.status_code == 200
+    assert cfg.json()["demo_mode"] is True
+
+    # 2. Owner invites a real mill Master Dyer
+    inv = client.post(
+        "/api/v1/auth/invite",
+        json={"name": "Ramesh Solanki", "email": "ramesh@realmill.in", "role": "master_dyer"},
+        headers=owner_headers,
+    )
+    assert inv.status_code == 200
+    inv_token = inv.json()["invite_token"]
+    assert inv_token.startswith("inv_")
+
+    # 3. Invited user accepts invite & sets password -> gets live JWT
+    acc = client.post(
+        "/api/v1/auth/accept-invite",
+        json={"token": inv_token, "password": "MillPassword@2026"},
+    )
+    assert acc.status_code == 200
+    assert acc.json()["user"]["role"] == "master_dyer"
+    assert acc.json()["access_token"]
+
+    # Reusing invite token must fail
+    acc2 = client.post(
+        "/api/v1/auth/accept-invite",
+        json={"token": inv_token, "password": "AnotherPassword@2026"},
+    )
+    assert acc2.status_code == 400
+
+    # 4. Forgot password -> reset password -> login with new password
+    fp = client.post("/api/v1/auth/forgot-password", json={"email": "ramesh@realmill.in"})
+    assert fp.status_code == 200
+    rst_token = fp.json()["dev_reset_token"]
+    rp = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": rst_token, "new_password": "NewMillPass@2026"},
+    )
+    assert rp.status_code == 200
+    relogin = client.post(
+        "/api/v1/auth/login",
+        json={"email": "ramesh@realmill.in", "password": "NewMillPass@2026"},
+    )
+    assert relogin.status_code == 200
+
+    # 5. Owner enables Production Mode, revokes default demo MCP key, and renames plant
+    sec = client.put(
+        "/api/v1/system/security",
+        json={
+            "demo_mode": False,
+            "mcp_demo_key_enabled": False,
+            "plant_name": "Kaveri Export Knits",
+            "plant_location": "Tiruppur, TN",
+        },
+        headers=owner_headers,
+    )
+    assert sec.status_code == 200
+    ov = client.get("/api/v1/overview")
+    assert ov.json()["plant"]["name"] == "Kaveri Export Knits"
+
+    # Default demo MCP key must now be rejected (401)
+    mcp_blocked = client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 301, "method": "tools/list", "params": {}},
+        headers={"X-API-Key": "texrft_live_demo_rft_key_2026"},
+    )
+    assert mcp_blocked.status_code == 401

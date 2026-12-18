@@ -66,6 +66,7 @@ from backend.llm_provider import query_pluggable_llm
 from backend.skills_registry import router as skills_router
 from backend.telemetry_stream import router as telemetry_router
 from backend.saas_billing import router as saas_billing_router
+from backend.pilot_onboarding import router as pilot_onboarding_router, get_runtime_security_config
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
@@ -108,6 +109,7 @@ app.include_router(adapters_router)
 app.include_router(skills_router)
 app.include_router(telemetry_router)
 app.include_router(saas_billing_router)
+app.include_router(pilot_onboarding_router)
 
 
 @app.get("/health")
@@ -315,11 +317,12 @@ def get_overview() -> dict[str, Any]:
         pulse = rows_to_dicts(
             conn.execute("SELECT * FROM factory_pulse ORDER BY id DESC LIMIT 12").fetchall()
         )
+        sec_cfg = get_runtime_security_config(conn)
         return {
             "plant": {
-                "name": "Tapti Precision Textiles & Garments",
-                "location": "Surat, GJ",
-                "shift": "Shift A · Live Telemetry",
+                "name": sec_cfg["plant_name"],
+                "location": sec_cfg["plant_location"],
+                "shift": sec_cfg["plant_shift"],
             },
             "kpis": kpis,
             "style_orders": orders,
@@ -1119,14 +1122,18 @@ def mcp_info() -> dict[str, Any]:
 async def mcp_endpoint(
     request: Request,
     authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
 ) -> JSONResponse:
     payload = await request.json()
     conn = get_conn()
     try:
-        if authorization:
-            authenticate_bearer(authorization, conn)
-        elif os.environ.get("TEXRFT_REQUIRE_MCP_AUTH") == "1":
-            raise HTTPException(status_code=401, detail="MCP Bearer API key required")
+        effective_auth = authorization or (f"Bearer {x_api_key}" if x_api_key else None)
+        sec_cfg = get_runtime_security_config(conn)
+        require_auth = os.environ.get("TEXRFT_REQUIRE_MCP_AUTH") == "1" or not sec_cfg["mcp_demo_key_enabled"]
+        if effective_auth:
+            authenticate_bearer(effective_auth, conn)
+        elif require_auth:
+            raise HTTPException(status_code=401, detail="MCP API key required in Production Mode")
 
         if isinstance(payload, list):
             results = [handle_mcp_jsonrpc(item, conn) for item in payload]

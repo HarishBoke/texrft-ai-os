@@ -159,6 +159,13 @@ export default function App() {
   }, [refreshOverview]);
 
   useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    if (p.get('invite') || p.get('reset')) {
+      setAuthOpen(true);
+    }
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();

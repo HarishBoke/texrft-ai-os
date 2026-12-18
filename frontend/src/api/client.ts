@@ -483,6 +483,61 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ credits, reason }),
     }),
+
+  // Step 1: Production Mode, Security Hardening, Team Invites & Password Reset
+  getSystemConfig: () =>
+    request<{
+      demo_mode: boolean;
+      mcp_demo_key_enabled: boolean;
+      email_provider: string;
+      plant: { name: string; location: string; shift: string };
+    }>('/api/v1/system/config'),
+
+  updateSystemSecurity: (payload: {
+    demo_mode?: boolean;
+    mcp_demo_key_enabled?: boolean;
+    plant_name?: string;
+    plant_location?: string;
+    plant_shift?: string;
+  }) =>
+    request<{ status: string; config: Record<string, unknown> }>('/api/v1/system/security', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  listInvites: () =>
+    request<{ invites: Array<Record<string, string>> }>('/api/v1/auth/invites'),
+
+  inviteTeamMember: (payload: { email: string; name: string; role: string }) =>
+    request<{
+      status: string;
+      email: string;
+      role: string;
+      invite_url: string;
+      invite_token: string;
+      email_delivery: Record<string, unknown>;
+    }>('/api/v1/auth/invite', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  acceptInvite: (payload: { token: string; password: string; name?: string }) =>
+    request<{ access_token: string; user: AuthUser }>('/api/v1/auth/accept-invite', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  forgotPassword: (email: string) =>
+    request<{ status: string; message: string; email_provider?: string; dev_reset_token?: string }>(
+      '/api/v1/auth/forgot-password',
+      { method: 'POST', body: JSON.stringify({ email }) }
+    ),
+
+  resetPassword: (token: string, new_password: string) =>
+    request<{ status: string; message: string }>('/api/v1/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, new_password }),
+    }),
 };
 
 export function formatInr(amount: number): string {

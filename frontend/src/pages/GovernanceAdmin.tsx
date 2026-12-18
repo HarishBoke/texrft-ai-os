@@ -9,6 +9,9 @@ import {
   Plus,
   Play,
   Users,
+  Mail,
+  Copy,
+  Lock,
 } from 'lucide-react';
 import { api } from '../api/client';
 
@@ -21,18 +24,37 @@ export function GovernanceAdmin({ onRequireAuth }: { onRequireAuth: () => void }
   const [newRawKey, setNewRawKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sysCfg, setSysCfg] = useState({
+    demo_mode: true,
+    mcp_demo_key_enabled: true,
+    email_provider: 'console',
+    plant_name: '',
+    plant_location: '',
+    plant_shift: '',
+  });
+  const [inviteForm, setInviteForm] = useState({ name: '', email: '', role: 'floor_supervisor' });
+  const [latestInviteUrl, setLatestInviteUrl] = useState<string | null>(null);
 
   async function load() {
-    const [u, k, a, s] = await Promise.all([
+    const [u, k, a, s, cfg] = await Promise.all([
       api.getUsers(),
       api.getApiKeys(),
       api.getAuditLogs(50),
       api.getSchedules(),
+      api.getSystemConfig(),
     ]);
     setUsers(u.users);
     setApiKeys(k.api_keys);
     setAuditLogs(a.audit_logs);
     setSchedules(s.schedules);
+    setSysCfg({
+      demo_mode: cfg.demo_mode,
+      mcp_demo_key_enabled: cfg.mcp_demo_key_enabled,
+      email_provider: cfg.email_provider,
+      plant_name: cfg.plant.name,
+      plant_location: cfg.plant.location,
+      plant_shift: cfg.plant.shift,
+    });
   }
 
   useEffect(() => {
@@ -81,16 +103,55 @@ export function GovernanceAdmin({ onRequireAuth }: { onRequireAuth: () => void }
     }
   }
 
+  async function handleSaveSecurity(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api.updateSystemSecurity({
+        demo_mode: sysCfg.demo_mode,
+        mcp_demo_key_enabled: sysCfg.mcp_demo_key_enabled,
+        plant_name: sysCfg.plant_name,
+        plant_location: sysCfg.plant_location,
+        plant_shift: sysCfg.plant_shift,
+      });
+      setNotice(
+        `Security & plant identity saved (${sysCfg.demo_mode ? 'Demo Mode' : 'Production Mode'}, Default MCP key ${sysCfg.mcp_demo_key_enabled ? 'active' : 'revoked'}).`
+      );
+      await load();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      if (msg.toLowerCase().includes('authentication required')) onRequireAuth();
+    }
+  }
+
+  async function handleInvite(e: React.FormEvent) {
+    e.preventDefault();
+    if (!inviteForm.email.trim() || !inviteForm.name.trim()) return;
+    setError(null);
+    try {
+      const res = await api.inviteTeamMember(inviteForm);
+      setLatestInviteUrl(res.invite_url);
+      setNotice(`Invite created for ${res.email} (${res.role}) via ${String(res.email_delivery.provider || 'link')}.`);
+      setInviteForm({ name: '', email: '', role: 'floor_supervisor' });
+      await load();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      if (msg.toLowerCase().includes('authentication required')) onRequireAuth();
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <div className="text-xs font-medium uppercase tracking-wider text-blue-700">
-            GA Security, Governance &amp; Compliance
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-            RBAC Team Access, Scoped MCP API Keys, Shift Schedules &amp; Audit Trail
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Governance &amp; Security
           </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Production mode hardening, mill team invites, scoped MCP keys, shift schedules, and audit logs
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {(['orders', 'dye_batches', 'fabric_rolls', 'audit_logs'] as const).map((ds) => (
@@ -116,6 +177,154 @@ export function GovernanceAdmin({ onRequireAuth }: { onRequireAuth: () => void }
           {error}
         </div>
       )}
+
+      {/* Step 1: Production Hardening & Mill Team Invites */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <form
+          onSubmit={handleSaveSecurity}
+          className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs xl:col-span-6"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-slate-700" />
+              <h2 className="text-sm font-semibold text-slate-900">Production Mode &amp; Plant Identity</h2>
+            </div>
+            <span
+              className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                sysCfg.demo_mode ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'
+              }`}
+            >
+              {sysCfg.demo_mode ? 'Demo Mode' : 'Production Hardened'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+            <label className="sm:col-span-2">
+              <span className="font-medium text-slate-600">Mill / Plant Name</span>
+              <input
+                value={sysCfg.plant_name}
+                onChange={(e) => setSysCfg({ ...sysCfg, plant_name: e.target.value })}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-slate-900"
+              />
+            </label>
+            <label>
+              <span className="font-medium text-slate-600">Location</span>
+              <input
+                value={sysCfg.plant_location}
+                onChange={(e) => setSysCfg({ ...sysCfg, plant_location: e.target.value })}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-slate-900"
+              />
+            </label>
+            <label>
+              <span className="font-medium text-slate-600">Active Shift Label</span>
+              <input
+                value={sysCfg.plant_shift}
+                onChange={(e) => setSysCfg({ ...sysCfg, plant_shift: e.target.value })}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-slate-900"
+              />
+            </label>
+          </div>
+          <div className="space-y-2 border-t border-slate-100 pt-3 text-xs">
+            <label className="flex items-center justify-between gap-3">
+              <span className="text-slate-700">Hide demo role quick-login buttons (Production Mode)</span>
+              <input
+                type="checkbox"
+                checked={!sysCfg.demo_mode}
+                onChange={(e) => setSysCfg({ ...sysCfg, demo_mode: !e.target.checked })}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3">
+              <span className="text-slate-700">Revoke default public demo MCP key</span>
+              <input
+                type="checkbox"
+                checked={!sysCfg.mcp_demo_key_enabled}
+                onChange={(e) => setSysCfg({ ...sysCfg, mcp_demo_key_enabled: !e.target.checked })}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+            </label>
+          </div>
+          <button
+            type="submit"
+            className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50"
+          >
+            Save Security &amp; Plant Config
+          </button>
+        </form>
+
+        <form
+          onSubmit={handleInvite}
+          className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs xl:col-span-6"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Mail className="h-4 w-4 text-slate-700" />
+              <h2 className="text-sm font-semibold text-slate-900">Invite Mill Team Member</h2>
+            </div>
+            <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600">
+              mailer: {sysCfg.email_provider}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+            <label>
+              <span className="font-medium text-slate-600">Full Name</span>
+              <input
+                required
+                value={inviteForm.name}
+                onChange={(e) => setInviteForm({ ...inviteForm, name: e.target.value })}
+                placeholder="e.g., Ramesh Solanki"
+                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-slate-900"
+              />
+            </label>
+            <label>
+              <span className="font-medium text-slate-600">Role (RBAC)</span>
+              <select
+                value={inviteForm.role}
+                onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-slate-900"
+              >
+                <option value="master_dyer">Master Dyer</option>
+                <option value="qc_lead">QC Lead</option>
+                <option value="floor_supervisor">Floor Supervisor</option>
+                <option value="merchandiser">Merchandiser</option>
+                <option value="owner">Plant Owner</option>
+              </select>
+            </label>
+            <label className="sm:col-span-2">
+              <span className="font-medium text-slate-600">Work Email</span>
+              <input
+                type="email"
+                required
+                value={inviteForm.email}
+                onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
+                placeholder="ramesh@yourmill.com"
+                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-slate-900"
+              />
+            </label>
+          </div>
+          <button
+            type="submit"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Send 48h Invite Link
+          </button>
+          {latestInviteUrl && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-900">
+              <span className="truncate font-mono">{latestInviteUrl}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(latestInviteUrl);
+                  setNotice('Invite link copied — paste into WhatsApp or email.');
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-white px-2 py-1 font-medium text-emerald-800 hover:bg-emerald-50"
+              >
+                <Copy className="h-3 w-3" /> Copy
+              </button>
+            </div>
+          )}
+        </form>
+      </div>
 
       {/* Top Grid: Scoped MCP Keys + Automated Shift Schedules */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
