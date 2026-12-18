@@ -24,6 +24,7 @@ import {
   PanelLeft,
   Play,
   X,
+  Scale,
 } from 'lucide-react';
 import { api, getStoredUser, type AuthUser } from './api/client';
 import type { OverviewResponse } from './types';
@@ -45,6 +46,7 @@ const IntegrationsOps = lazy(() => import('./pages/IntegrationsOps').then((m) =>
 const LiveTelemetry = lazy(() => import('./pages/LiveTelemetry').then((m) => ({ default: m.LiveTelemetry })));
 const DocsPortal = lazy(() => import('./pages/DocsPortal').then((m) => ({ default: m.DocsPortal })));
 const BillingPlans = lazy(() => import('./pages/BillingPlans').then((m) => ({ default: m.BillingPlans })));
+const LegalPrivacy = lazy(() => import('./pages/LegalPrivacy').then((m) => ({ default: m.LegalPrivacy })));
 
 const NAV_GROUPS = [
   {
@@ -77,6 +79,7 @@ const NAV_GROUPS = [
       { path: '/governance', label: 'Governance & Audit', icon: ShieldCheck },
       { path: '/billing', label: 'Plans & Credits', icon: CreditCard },
       { path: '/docs', label: 'Docs & PWA Guide', icon: BookOpen },
+      { path: '/legal', label: 'Terms & DPDP Privacy', icon: Scale },
     ],
   },
 ];
@@ -531,6 +534,8 @@ export default function App() {
                 <BillingPlans onRequireAuth={() => setAuthOpen(true)} />
               ) : route === '/docs' ? (
                 <DocsPortal onNavigate={navigate} />
+              ) : route === '/legal' ? (
+                <LegalPrivacy onRequireAuth={() => setAuthOpen(true)} />
               ) : (
                 <SeasonBoard
                   data={overview}

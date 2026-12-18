@@ -919,3 +919,84 @@ def download_handover_checklist(request: Request) -> PlainTextResponse:
         media_type="text/markdown",
         headers={"Content-Disposition": 'attachment; filename="TEXRFT_MILL_GOLIVE_CHECKLIST.md"'},
     )
+
+
+# ---------------------------------------------------------------------------
+# Step 4: Terms of Service, Privacy Notice & India DPDP Act 2023 Data Rights
+# ---------------------------------------------------------------------------
+class DpdpRequestBody(BaseModel):
+    request_type: str = Field(..., pattern="^(export|correction|erasure|grievance)$")
+    details: str = Field(default="", max_length=600)
+
+
+@router.get("/api/v1/legal/documents")
+def get_legal_documents() -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        cfg = get_runtime_security_config(conn)
+    finally:
+        conn.close()
+    grievance_email = os.environ.get("TEXRFT_GRIEVANCE_EMAIL", "privacy@texrft.local")
+    return {
+        "effective_date": "2026-01-01",
+        "jurisdiction": "India (DPDP Act, 2023 & DPDP Rules, 2025)",
+        "plant_name": cfg["plant_name"],
+        "grievance_officer_email": grievance_email,
+        "retention_schedule": [
+            {"category": "User Accounts & RBAC Profiles", "retention": "Active employment + 90 days post-deactivation", "legal_basis": "Contract / Legitimate Use (Employment)"},
+            {"category": "Single-Use Invite & Password Reset Tokens", "retention": "Auto-expire in 1–48 hours (SHA-256 hashed)", "legal_basis": "Security Safeguard"},
+            {"category": "Compliance & Quality Audit Logs", "retention": "36 months (buyer AQL & ISO 9001 traceability)", "legal_basis": "Legal / Audit Compliance"},
+            {"category": "Machine Telemetry & Dye-Batch Logs", "retention": "24 months (non-personal industrial data)", "legal_basis": "Industrial Process Control"},
+        ],
+        "sub_processors": [
+            {"name": "Render (Managed PostgreSQL & Web)", "purpose": "Application hosting & encrypted database storage", "region": "Singapore"},
+            {"name": "ZeptoMail / Mill SMTP (Optional)", "purpose": "Transactional team invite & password reset emails", "region": "India / Mill-Configured"},
+            {"name": "Cashfree / Stripe (Optional)", "purpose": "SaaS subscription & AI credit billing", "region": "India / Global"},
+        ],
+    }
+
+
+@router.post("/api/v1/legal/data-request")
+def submit_dpdp_data_request(
+    body: DpdpRequestBody,
+    user: dict[str, Any] = require_permission("copilot:ask"),
+) -> dict[str, Any]:
+    ticket_id = f"DPDP-{uuid.uuid4().hex[:8].upper()}"
+    conn = get_conn()
+    try:
+        record_audit(
+            conn,
+            user,
+            f"dpdp.request.{body.request_type}",
+            "data_principal",
+            ticket_id,
+            body.details.strip() or f"User submitted DPDP {body.request_type} request",
+        )
+        exported: Optional[dict[str, Any]] = None
+        if body.request_type == "export":
+            u_row = conn.execute(
+                "SELECT id, email, name, role, active, created_at FROM users WHERE email=?",
+                (user["email"],),
+            ).fetchone()
+            a_rows = conn.execute(
+                "SELECT action, entity_type, entity_id, detail, created_at FROM audit_logs WHERE actor_email=? ORDER BY id DESC LIMIT 50",
+                (user["email"],),
+            ).fetchall()
+            exported = {
+                "profile": dict(u_row) if u_row else user,
+                "recent_audit_entries": [dict(r) for r in a_rows],
+            }
+        conn.commit()
+        return {
+            "status": "recorded",
+            "ticket_id": ticket_id,
+            "request_type": body.request_type,
+            "message": (
+                "Personal data export generated immediately."
+                if body.request_type == "export"
+                else f"Your DPDP {body.request_type} request ({ticket_id}) has been logged for the Data Fiduciary / Grievance Officer."
+            ),
+            "exported_data": exported,
+        }
+    finally:
+        conn.close()

@@ -646,3 +646,24 @@ def test_mill_edge_installer_and_handover_kit(client):
     assert md.status_code == 200
     assert "Day-1 Mill Pilot Go-Live" in md.text
     assert "CLEAR_DEMO_DATA" in md.text
+
+
+def test_legal_dpdp_documents_and_data_rights(client):
+    owner_headers = _login_headers(client, "jignesh@taptitextiles.in")
+
+    docs = client.get("/api/v1/legal/documents")
+    assert docs.status_code == 200
+    body = docs.json()
+    assert "DPDP Act, 2023" in body["jurisdiction"]
+    assert len(body["retention_schedule"]) >= 4
+    assert len(body["sub_processors"]) >= 3
+
+    exp = client.post(
+        "/api/v1/legal/data-request",
+        json={"request_type": "export", "details": "Self-service DPDP access check"},
+        headers=owner_headers,
+    )
+    assert exp.status_code == 200
+    exp_d = exp.json()
+    assert exp_d["ticket_id"].startswith("DPDP-")
+    assert exp_d["exported_data"]["profile"]["email"] == "jignesh@taptitextiles.in"

@@ -579,6 +579,29 @@ export const api = {
       '/api/v1/onboarding/reset-demo-data',
       { method: 'POST', body: JSON.stringify({ confirmation }) }
     ),
+
+  // Step 4: Terms, Privacy & India DPDP Act 2023 Data Rights
+  getLegalDocuments: () =>
+    request<{
+      effective_date: string;
+      jurisdiction: string;
+      plant_name: string;
+      grievance_officer_email: string;
+      retention_schedule: Array<{ category: string; retention: string; legal_basis: string }>;
+      sub_processors: Array<{ name: string; purpose: string; region: string }>;
+    }>('/api/v1/legal/documents'),
+
+  submitDpdpRequest: (request_type: 'export' | 'correction' | 'erasure' | 'grievance', details = '') =>
+    request<{
+      status: string;
+      ticket_id: string;
+      request_type: string;
+      message: string;
+      exported_data: Record<string, unknown> | null;
+    }>('/api/v1/legal/data-request', {
+      method: 'POST',
+      body: JSON.stringify({ request_type, details }),
+    }),
 };
 
 export function formatInr(amount: number): string {

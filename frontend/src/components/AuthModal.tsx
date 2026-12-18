@@ -528,6 +528,17 @@ export function AuthModal({
             >
               {loading ? 'Creating workspace…' : 'Create Free Account (+100 Credits)'}
             </button>
+            <p className="text-center text-[11px] text-slate-500">
+              By creating an account, you acknowledge our{' '}
+              <a
+                href="/legal"
+                onClick={() => onClose()}
+                className="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-800"
+              >
+                Terms of Service &amp; India DPDP Privacy Notice
+              </a>
+              .
+            </p>
           </form>
         )}
       </div>
