@@ -19,6 +19,7 @@ import {
   Tooltip,
 } from 'recharts';
 import { api } from '../api/client';
+import { PageTabs } from '../components/PageTabs';
 
 interface MachineFrame {
   machine_id: string;
@@ -48,6 +49,7 @@ export function LiveTelemetry({ onRequireAuth }: Props) {
   const [machines, setMachines] = useState<MachineFrame[]>([]);
   const [trend, setTrend] = useState<TrendPoint[]>([]);
   const [wsState, setWsState] = useState<'connecting' | 'live' | 'paused' | 'offline'>('connecting');
+  const [tab, setTab] = useState<'machines' | 'curve'>('machines');
   const [streamedTotal, setStreamedTotal] = useState(0);
   const [anomaliesTotal, setAnomaliesTotal] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
@@ -216,7 +218,18 @@ export function LiveTelemetry({ onRequireAuth }: Props) {
       </div>
 
       {/* Live Recharts Curve for JET-01 */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+      <PageTabs
+        ariaLabel="Live telemetry views"
+        active={tab}
+        onChange={(id) => setTab(id as 'machines' | 'curve')}
+        tabs={[
+          { id: 'machines', label: `Live Machines (${machines.length})` },
+          { id: 'curve', label: 'JET-01 Telemetry Curve' },
+        ]}
+      />
+
+      {tab === 'curve' && (
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-slate-900">
@@ -242,8 +255,10 @@ export function LiveTelemetry({ onRequireAuth }: Props) {
           </ResponsiveContainer>
         </div>
       </div>
+      )}
 
       {/* Live 6-Machine Grid */}
+      {tab === 'machines' && (
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {machines.map((m) => (
           <div
@@ -290,6 +305,7 @@ export function LiveTelemetry({ onRequireAuth }: Props) {
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }

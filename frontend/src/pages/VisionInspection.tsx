@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Eye, ShieldAlert, CheckCircle2, ScanLine } from 'lucide-react';
 import { api } from '../api/client';
 import type { FabricRoll } from '../types';
+import { PageTabs } from '../components/PageTabs';
 
 export function VisionInspection({ onGlobalRefresh }: { onGlobalRefresh: () => void }) {
   const [rolls, setRolls] = useState<FabricRoll[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<'rolls' | 'scan'>('rolls');
 
   const [form, setForm] = useState({
     roll_code: 'RL-26-8849',
@@ -117,9 +119,20 @@ export function VisionInspection({ onGlobalRefresh }: { onGlobalRefresh: () => v
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      <PageTabs
+        ariaLabel="4-Point Vision views"
+        active={tab}
+        onChange={(id) => setTab(id as 'rolls' | 'scan')}
+        tabs={[
+          { id: 'rolls', label: `Inspected Fabric Rolls (${rolls.length})` },
+          { id: 'scan', label: 'Scan New Roll (AI 4-Point)' },
+        ]}
+      />
+
+      <div>
         {/* Roll Grading Table */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs xl:col-span-8">
+        {tab === 'rolls' && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
           <div className="mb-4 flex items-center gap-2">
             <Eye className="h-4 w-4 text-blue-700" />
             <h2 className="text-base font-semibold text-slate-900">Inspected Fabric Rolls</h2>
@@ -208,11 +221,13 @@ export function VisionInspection({ onGlobalRefresh }: { onGlobalRefresh: () => v
             </table>
           </div>
         </div>
+        )}
 
         {/* Simulate Vision AI Scan */}
+        {tab === 'scan' && (
         <form
           onSubmit={handleScan}
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs xl:col-span-4"
+          className="max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
         >
           <div className="mb-3 flex items-center gap-2">
             <ScanLine className="h-4 w-4 text-blue-700" />
@@ -295,6 +310,7 @@ export function VisionInspection({ onGlobalRefresh }: { onGlobalRefresh: () => v
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

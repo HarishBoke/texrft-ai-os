@@ -12,6 +12,7 @@ import { Droplets, FlaskConical, CheckCircle2, AlertTriangle, Sparkles } from 'l
 import { Upload } from 'lucide-react';
 import { api, formatInr } from '../api/client';
 import type { DyeBatch, ShadePrediction } from '../types';
+import { PageTabs } from '../components/PageTabs';
 
 export function DyeHouseRft({
   onGlobalRefresh,
@@ -26,6 +27,7 @@ export function DyeHouseRft({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [uploadMsg, setUploadMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [tab, setTab] = useState<'batches' | 'simulator'>('batches');
 
   // Simulator state
   const [sim, setSim] = useState({
@@ -84,6 +86,7 @@ export function DyeHouseRft({
     };
     setSim(next);
     runSimulation(next);
+    setTab('simulator');
   }
 
   async function handleApplyCorrection(batchId: string) {
@@ -208,7 +211,18 @@ export function DyeHouseRft({
       )}
 
       {/* Active Dye Batches Table */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+      <PageTabs
+        ariaLabel="Dye-House views"
+        active={tab}
+        onChange={(id) => setTab(id as 'batches' | 'simulator')}
+        tabs={[
+          { id: 'batches', label: `Live Dye Batches (${batches.length})` },
+          { id: 'simulator', label: 'AI Shade Simulator & RFT Curve' },
+        ]}
+      />
+
+      {tab === 'batches' && (
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold text-slate-900">Live Jet Dyeing Telemetry</h2>
@@ -318,8 +332,10 @@ export function DyeHouseRft({
           </table>
         </div>
       </div>
+      )}
 
       {/* Kubelka-Munk Simulator + RFT Journey Chart */}
+      {tab === 'simulator' && (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs xl:col-span-8">
           <div className="mb-4 flex items-center justify-between">
@@ -455,6 +471,7 @@ export function DyeHouseRft({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

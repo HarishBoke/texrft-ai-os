@@ -19,6 +19,10 @@ import {
   BookOpen,
   Grid,
   CreditCard,
+  ChevronDown,
+  ChevronRight,
+  PanelLeft,
+  X,
 } from 'lucide-react';
 import { api, getStoredUser, type AuthUser } from './api/client';
 import type { OverviewResponse } from './types';
@@ -91,6 +95,14 @@ export default function App() {
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    Command: true,
+    'Mill & Quality': true,
+    'Orders & Supply': false,
+    'AI & Platform': false,
+  });
   const [authUser, setAuthUser] = useState<AuthUser | null>(() => getStoredUser());
   const [syncing, setSyncing] = useState(false);
 
@@ -99,6 +111,11 @@ export default function App() {
       window.history.pushState({}, '', path);
     }
     setRoute(path);
+    setMobileMenuOpen(false);
+    const grp = NAV_GROUPS.find((g) => g.items.some((i) => i.path === path));
+    if (grp) {
+      setOpenGroups((prev) => ({ ...prev, [grp.title]: true }));
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -171,6 +188,7 @@ export default function App() {
   };
 
   const currentNav = NAV_ITEMS.find((n) => n.path === route) ?? NAV_ITEMS[0];
+  const currentGroup = NAV_GROUPS.find((g) => g.items.some((i) => i.path === route)) ?? NAV_GROUPS[0];
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
@@ -183,6 +201,7 @@ export default function App() {
 
       <div className="flex flex-1">
         {/* Left Navigation Rail — Calm, Grouped into 4 Logical Sections */}
+        {sidebarOpen && (
         <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white lg:flex">
           <div className="flex h-16 items-center gap-3 border-b border-slate-100 px-5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-700 text-white shadow-xs">
@@ -203,11 +222,20 @@ export default function App() {
           </div>
 
           <nav aria-label="Primary sidebar navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-            {NAV_GROUPS.map((group) => (
+            {NAV_GROUPS.map((group) => {
+              const isOpen = !!openGroups[group.title];
+              return (
               <div key={group.title}>
-                <div className="mb-1.5 px-3 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-                  {group.title}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpenGroups((prev) => ({ ...prev, [group.title]: !prev[group.title] }))}
+                  aria-expanded={isOpen}
+                  className="mb-1 flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-bold tracking-wider text-slate-600 uppercase transition hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <span>{group.title}</span>
+                  {isOpen ? <ChevronDown className="h-3.5 w-3.5 text-slate-400" /> : <ChevronRight className="h-3.5 w-3.5 text-slate-400" />}
+                </button>
+                {isOpen && (
                 <div className="space-y-0.5">
                   {group.items.map((item) => {
                     const Icon = item.icon;
@@ -242,8 +270,10 @@ export default function App() {
                     );
                   })}
                 </div>
+                )}
               </div>
-            ))}
+              );
+            })}
           </nav>
 
           <div className="border-t border-slate-100 px-4 py-3 text-[11px] text-slate-600">
@@ -256,12 +286,21 @@ export default function App() {
             </div>
           </div>
         </aside>
+        )}
 
         {/* Main Content Column */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Clean, Uncluttered Top Bar */}
           <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-8">
             <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen((v) => !v)}
+                aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+                className="hidden min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 lg:inline-flex"
+              >
+                <PanelLeft className="h-4 w-4" />
+              </button>
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white shadow-xs lg:hidden">
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
                   <path d="M4 8h16M4 16h16M8 4v16M16 4v16" strokeOpacity="0.35" />
@@ -269,7 +308,10 @@ export default function App() {
                 </svg>
               </div>
               <div className="min-w-0">
-                <div className="truncate text-sm font-bold text-slate-900">{currentNav.label}</div>
+                <div className="flex items-center gap-1.5 truncate text-sm font-bold text-slate-900">
+                  <span className="hidden text-xs font-medium text-slate-500 sm:inline">{currentGroup.title} /</span>
+                  <span className="truncate">{currentNav.label}</span>
+                </div>
                 <div className="truncate text-xs text-slate-500">
                   {overview?.plant.name ?? 'Tapti Precision Textiles & Garments'}
                 </div>
@@ -404,7 +446,7 @@ export default function App() {
         })}
         <button
           type="button"
-          onClick={() => setCmdOpen(true)}
+          onClick={() => setMobileMenuOpen(true)}
           aria-label="Open all workspaces and quick search"
           className="flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold text-slate-600 transition hover:text-slate-900"
         >
@@ -412,6 +454,67 @@ export default function App() {
           <span>More</span>
         </button>
       </nav>
+
+      {/* User-Friendly Mobile Workspace Drawer */}
+      {mobileMenuOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="All Workspaces"
+          className="fixed inset-0 z-50 flex items-end bg-slate-900/45 backdrop-blur-xs lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="pb-safe max-h-[82vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <div className="text-sm font-bold text-slate-900">All Workspaces</div>
+                <div className="text-xs text-slate-500">Choose a mill module or platform tool</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close workspace menu"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl bg-slate-100 text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-5">
+              {NAV_GROUPS.map((group) => (
+                <div key={group.title}>
+                  <div className="mb-2 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+                    {group.title}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const active = route === item.path;
+                      return (
+                        <button
+                          key={item.path}
+                          type="button"
+                          onClick={() => navigate(item.path)}
+                          className={`flex min-h-[46px] items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                            active
+                              ? 'border-blue-600 bg-blue-50 text-blue-800'
+                              : 'border-slate-200 bg-slate-50/70 text-slate-800 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-blue-700' : 'text-slate-500'}`} />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <CopilotDrawer open={copilotOpen} onClose={() => setCopilotOpen(false)} />
       <AuthModal
