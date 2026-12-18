@@ -162,7 +162,7 @@ def signup_account(req: SignupRequest) -> dict[str, Any]:
     finally:
         conn.close()
 
-    token = create_access_token({"sub": uid, "email": email, "name": req.name.strip(), "role": role})
+    token = create_access_token({"id": uid, "email": email, "name": req.name.strip(), "role": role})
     return {
         "access_token": token,
         "token_type": "bearer",
