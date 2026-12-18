@@ -464,3 +464,50 @@ def test_realtime_telemetry_websocket_and_data_engineering(client):
     )
     assert mcp_list.status_code == 200
     assert len(mcp_list.json()["result"]["tools"]) == 16
+
+
+def test_self_serve_signup_multitenant_and_billing_credits(client):
+    # 1. Self-serve Organization Sign-Up (+100 welcome credits)
+    su = client.post(
+        "/api/v1/auth/signup",
+        json={
+            "name": "Rajesh Verma",
+            "email": "rajesh@suratknits.in",
+            "password": "StrongPassword@2026",
+            "account_type": "organization",
+            "organization_name": "Surat Knits Unit 2",
+        },
+    )
+    assert su.status_code == 200
+    su_data = su.json()
+    assert su_data["organization"]["plan_tier"] == "starter_free"
+    assert su_data["organization"]["credits_balance"] == 100
+    headers = {"Authorization": f"Bearer {su_data['access_token']}"}
+
+    # 2. JWT Token Refresh
+    ref = client.post("/api/v1/auth/refresh", headers=headers)
+    assert ref.status_code == 200
+    assert ref.json()["access_token"]
+
+    # 3. Consume 10 AI credits
+    use = client.post(
+        "/api/v1/billing/consume-credit",
+        json={"credits": 10, "reason": "Shade prediction skill"},
+        headers=headers,
+    )
+    assert use.status_code == 200
+    assert use.json()["credits_remaining"] == 90
+
+    # 4. Upgrade to Mill Pro (+2500 credits) & verify credit ledger
+    up = client.post(
+        "/api/v1/billing/checkout",
+        json={"plan_id": "mill_pro", "provider": "sandbox"},
+        headers=headers,
+    )
+    assert up.status_code == 200
+    assert up.json()["organization"]["plan_tier"] == "mill_pro"
+    assert up.json()["organization"]["credits_balance"] == 2590
+
+    summary = client.get("/api/v1/billing/summary", headers=headers)
+    assert summary.status_code == 200
+    assert len(summary.json()["ledger"]) >= 3

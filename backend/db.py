@@ -478,6 +478,36 @@ def init_db() -> None:
             anomaly_reason TEXT NOT NULL DEFAULT '',
             recorded_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS organizations (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            account_type TEXT NOT NULL DEFAULT 'organization',
+            plan_tier TEXT NOT NULL DEFAULT 'starter_free',
+            credits_balance INTEGER NOT NULL DEFAULT 100,
+            monthly_credit_limit INTEGER NOT NULL DEFAULT 100,
+            owner_email TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS user_org_map (
+            user_email TEXT PRIMARY KEY,
+            org_id TEXT NOT NULL,
+            account_type TEXT NOT NULL DEFAULT 'organization',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS credit_ledger (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            org_id TEXT NOT NULL,
+            user_email TEXT NOT NULL,
+            delta_credits INTEGER NOT NULL,
+            balance_after INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            provider TEXT NOT NULL DEFAULT 'system',
+            reference_id TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
         """
     )
 
@@ -497,8 +527,36 @@ def init_db() -> None:
     if cur.fetchone()[0] == 0:
         _seed_platform(conn)
 
+    cur.execute("SELECT COUNT(*) FROM organizations")
+    if cur.fetchone()[0] == 0:
+        _seed_saas(conn)
+
     conn.commit()
     conn.close()
+
+
+def _seed_saas(conn: Any) -> None:
+    now = _now_iso()
+    conn.execute(
+        "INSERT INTO organizations VALUES (?,?,?,?,?,?,?,?)",
+        ("ORG-TAPTI", "Tapti Precision Textiles & Garments", "organization", "mill_pro", 2500, 2500, "jignesh@taptitextiles.in", now),
+    )
+    demo_emails = [
+        "jignesh@taptitextiles.in",
+        "meera@taptitextiles.in",
+        "kiran@taptitextiles.in",
+        "keval@taptitextiles.in",
+        "priya@taptitextiles.in",
+    ]
+    for em in demo_emails:
+        conn.execute(
+            "INSERT INTO user_org_map VALUES (?,?,?,?)",
+            (em, "ORG-TAPTI", "organization", now),
+        )
+    conn.execute(
+        "INSERT INTO credit_ledger (org_id, user_email, delta_credits, balance_after, reason, provider, reference_id, created_at) VALUES (?,?,?,?,?,?,?,?)",
+        ("ORG-TAPTI", "jignesh@taptitextiles.in", 2500, 2500, "Mill Pro initial monthly credit grant", "system", "INIT-TAPTI", now),
+    )
 
 
 def _now_iso() -> str:

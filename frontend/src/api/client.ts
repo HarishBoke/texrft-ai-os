@@ -436,6 +436,53 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  // Multi-Tenant SaaS Auth & Credit Billing
+  signup: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    account_type: 'individual' | 'organization';
+    organization_name?: string;
+  }) =>
+    request<{
+      access_token: string;
+      user: AuthUser;
+      organization: Record<string, unknown>;
+    }>('/api/v1/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  refreshToken: () =>
+    request<{ access_token: string; user: AuthUser }>('/api/v1/auth/refresh', { method: 'POST' }),
+
+  getBillingSummary: () =>
+    request<{
+      authenticated: boolean;
+      organization: Record<string, unknown> | null;
+      plans: Array<Record<string, unknown>>;
+      gateways: { stripe_configured: boolean; cashfree_configured: boolean; sandbox_enabled: boolean };
+      ledger: Array<Record<string, unknown>>;
+    }>('/api/v1/billing/summary'),
+
+  checkoutBilling: (payload: { plan_id: string; provider: string; extra_credits?: number }) =>
+    request<{
+      ok: boolean;
+      provider: string;
+      reference_id: string;
+      checkout_url: string | null;
+      organization: Record<string, unknown>;
+    }>('/api/v1/billing/checkout', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  consumeCredit: (credits = 1, reason = 'AI RFT Skill execution') =>
+    request<{ ok: boolean; credits_remaining: number; org_id: string }>('/api/v1/billing/consume-credit', {
+      method: 'POST',
+      body: JSON.stringify({ credits, reason }),
+    }),
 };
 
 export function formatInr(amount: number): string {

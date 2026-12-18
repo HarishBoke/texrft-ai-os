@@ -19,6 +19,7 @@ import {
   Radio,
   BookOpen,
   Grid,
+  CreditCard,
 } from 'lucide-react';
 import { api, getStoredUser, type AuthUser } from './api/client';
 import type { OverviewResponse } from './types';
@@ -39,6 +40,7 @@ const FloorSmeLab = lazy(() => import('./pages/FloorSmeLab').then((m) => ({ defa
 const IntegrationsOps = lazy(() => import('./pages/IntegrationsOps').then((m) => ({ default: m.IntegrationsOps })));
 const LiveTelemetry = lazy(() => import('./pages/LiveTelemetry').then((m) => ({ default: m.LiveTelemetry })));
 const DocsPortal = lazy(() => import('./pages/DocsPortal').then((m) => ({ default: m.DocsPortal })));
+const BillingPlans = lazy(() => import('./pages/BillingPlans').then((m) => ({ default: m.BillingPlans })));
 
 const NAV_ITEMS = [
   { path: '/', label: 'Season & RFT Board', icon: LayoutDashboard },
@@ -53,6 +55,7 @@ const NAV_ITEMS = [
   { path: '/api-mcp', label: 'REST API & MCP', icon: Terminal },
   { path: '/integrations', label: 'Integrations & Edge', icon: Cable },
   { path: '/governance', label: 'Governance & Audit', icon: ShieldCheck },
+  { path: '/billing', label: 'Plans & Credits', icon: CreditCard },
   { path: '/docs', label: 'Docs & PWA Guide', icon: BookOpen },
 ];
 
@@ -383,6 +386,8 @@ export default function App() {
               <IntegrationsOps onRequireAuth={() => setAuthOpen(true)} />
             ) : route === '/governance' ? (
               <GovernanceAdmin onRequireAuth={() => setAuthOpen(true)} />
+            ) : route === '/billing' ? (
+              <BillingPlans onRequireAuth={() => setAuthOpen(true)} />
             ) : route === '/docs' ? (
               <DocsPortal onNavigate={navigate} />
             ) : (

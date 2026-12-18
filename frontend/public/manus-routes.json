@@ -12,6 +12,7 @@
     { "path": "/api-mcp", "title": "REST API & MCP Playground" },
     { "path": "/integrations", "title": "Integrations, Edge & Ops" },
     { "path": "/governance", "title": "Governance, RBAC & Audit Trail" },
+    { "path": "/billing", "title": "Plans, Workspaces & Credit Billing" },
     { "path": "/docs", "title": "Interactive Platform & PWA Documentation" }
   ]
 }

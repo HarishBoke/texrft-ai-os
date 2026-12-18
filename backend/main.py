@@ -65,6 +65,7 @@ from backend.adapters import router as adapters_router
 from backend.llm_provider import query_pluggable_llm
 from backend.skills_registry import router as skills_router
 from backend.telemetry_stream import router as telemetry_router
+from backend.saas_billing import router as saas_billing_router
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
@@ -106,6 +107,7 @@ app.include_router(floor_sme_router)
 app.include_router(adapters_router)
 app.include_router(skills_router)
 app.include_router(telemetry_router)
+app.include_router(saas_billing_router)
 
 
 @app.get("/health")
