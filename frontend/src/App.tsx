@@ -97,7 +97,7 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     Command: true,
     'Mill & Quality': true,
@@ -208,9 +208,16 @@ export default function App() {
 
   const currentNav = NAV_ITEMS.find((n) => n.path === route) ?? NAV_ITEMS[0];
   const currentGroup = NAV_GROUPS.find((g) => g.items.some((i) => i.path === route)) ?? NAV_GROUPS[0];
+  const nowLabel = new Intl.DateTimeFormat('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date());
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
+    <div className="flex min-h-screen flex-col bg-[#F5F6FA] text-slate-900">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-blue-700 focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
@@ -219,157 +226,180 @@ export default function App() {
       </a>
 
       <div className="flex flex-1">
-        {/* Left Navigation Rail — Calm, Grouped into 4 Logical Sections */}
-        {sidebarOpen && (
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white lg:flex">
-          <div className="flex h-16 items-center gap-3 border-b border-slate-100 px-5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-700 text-white shadow-xs">
-              <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-                <path d="M4 8h16M4 16h16M8 4v16M16 4v16" strokeOpacity="0.35" />
-                <path d="M6 12.5l4 4 8-9" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </div>
-            <div className="leading-tight">
-              <div className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-slate-900">
-                TexRFT
-                <span className="rounded-md bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-700">
-                  AI
-                </span>
-              </div>
-              <div className="text-[11px] text-slate-500">Right-First-Time OS</div>
-            </div>
-          </div>
-
-          <nav aria-label="Primary sidebar navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-            {NAV_GROUPS.map((group) => {
-              const isOpen = !!openGroups[group.title];
-              return (
-              <div key={group.title}>
-                <button
-                  type="button"
-                  onClick={() => setOpenGroups((prev) => ({ ...prev, [group.title]: !prev[group.title] }))}
-                  aria-expanded={isOpen}
-                  className="mb-1 flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-bold tracking-wider text-slate-600 uppercase transition hover:bg-slate-50 hover:text-slate-900"
-                >
-                  <span>{group.title}</span>
-                  {isOpen ? <ChevronDown className="h-3.5 w-3.5 text-slate-400" /> : <ChevronRight className="h-3.5 w-3.5 text-slate-400" />}
-                </button>
-                {isOpen && (
-                <div className="space-y-0.5">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = route === item.path;
-                    const badge = badgeFor(item.path);
-                    return (
-                      <button
-                        key={item.path}
-                        type="button"
-                        onClick={() => navigate(item.path)}
-                        aria-current={active ? 'page' : undefined}
-                        className={`flex min-h-[36px] w-full items-center justify-between rounded-xl px-3 py-1.5 text-[13px] transition ${
-                          active
-                            ? 'bg-blue-50 font-semibold text-blue-800'
-                            : 'font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5 truncate">
-                          <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-blue-700' : 'text-slate-400'}`} />
-                          <span className="truncate">{item.label}</span>
-                        </span>
-                        {badge !== null && (
-                          <span
-                            className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                              active ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {badge}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                )}
-              </div>
-              );
-            })}
-          </nav>
-
-          <div className="border-t border-slate-100 px-4 py-3 text-[11px] text-slate-600">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              {overview?.plant.name ?? 'Tapti Precision Textiles'}
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-500">
-              {overview?.plant.location ?? 'Surat, GJ'} · PostgreSQL Live
-            </div>
-          </div>
-        </aside>
-        )}
-
-        {/* Main Content Column */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Clean, Uncluttered Top Bar */}
-          <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-8">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setSidebarOpen((v) => !v)}
-                aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-                className="hidden min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 lg:inline-flex"
-              >
-                <PanelLeft className="h-4 w-4" />
-              </button>
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white shadow-xs lg:hidden">
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-                  <path d="M4 8h16M4 16h16M8 4v16M16 4v16" strokeOpacity="0.35" />
+        {/* Sleek Left Navigation Rail — 64px Icon-First by default, 1-click expandable to full labels */}
+        <aside
+          className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-slate-200/75 bg-[#FCFCFE] pb-9 transition-all duration-200 lg:flex ${
+            sidebarExpanded ? 'w-60' : 'w-16'
+          }`}
+        >
+          <div
+            className={`flex h-14 items-center border-b border-slate-200/60 ${
+              sidebarExpanded ? 'justify-between px-4' : 'justify-center px-2'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              title="TexRFT AI · Season & RFT Board"
+              className="flex items-center gap-2.5"
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-blue-700 shadow-2xs">
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.3" aria-hidden="true">
+                  <path d="M4 8h16M4 16h16M8 4v16M16 4v16" strokeOpacity="0.3" />
                   <path d="M6 12.5l4 4 8-9" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 truncate text-sm font-bold text-slate-900">
-                  <span className="hidden text-xs font-medium text-slate-500 sm:inline">{currentGroup.title} /</span>
-                  <span className="truncate">{currentNav.label}</span>
-                  <span className="hidden shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 md:inline-flex">
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                    Live
-                  </span>
+              {sidebarExpanded && (
+                <div className="text-left leading-tight">
+                  <div className="text-sm font-semibold tracking-tight text-slate-900">TexRFT AI</div>
+                  <div className="text-[10px] text-slate-500">Right-First-Time OS</div>
                 </div>
-                <div className="truncate text-xs text-slate-500">
-                  {overview?.plant.name ?? 'Tapti Precision Textiles & Garments'} · {overview?.plant.shift ?? 'Shift A'}
-                </div>
+              )}
+            </button>
+          </div>
+
+          <nav
+            aria-label="Primary sidebar navigation"
+            className={`flex-1 overflow-y-auto py-3 ${sidebarExpanded ? 'space-y-4 px-3' : 'space-y-1 px-2'}`}
+          >
+            {sidebarExpanded
+              ? NAV_GROUPS.map((group) => {
+                  const isOpen = !!openGroups[group.title];
+                  return (
+                    <div key={group.title}>
+                      <button
+                        type="button"
+                        onClick={() => setOpenGroups((prev) => ({ ...prev, [group.title]: !prev[group.title] }))}
+                        aria-expanded={isOpen}
+                        className="mb-1 flex w-full items-center justify-between rounded-lg px-2.5 py-1 text-[10px] font-semibold tracking-wider text-slate-500 uppercase transition hover:text-slate-800"
+                      >
+                        <span>{group.title}</span>
+                        {isOpen ? <ChevronDown className="h-3 w-3 text-slate-400" /> : <ChevronRight className="h-3 w-3 text-slate-400" />}
+                      </button>
+                      {isOpen && (
+                        <div className="space-y-0.5">
+                          {group.items.map((item) => {
+                            const Icon = item.icon;
+                            const active = route === item.path;
+                            const badge = badgeFor(item.path);
+                            return (
+                              <button
+                                key={item.path}
+                                type="button"
+                                onClick={() => navigate(item.path)}
+                                aria-current={active ? 'page' : undefined}
+                                className={`flex min-h-[36px] w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition ${
+                                  active
+                                    ? 'bg-blue-50/90 text-blue-700'
+                                    : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5 truncate">
+                                  <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-blue-700' : 'text-slate-500'}`} />
+                                  <span className="truncate">{item.label}</span>
+                                </span>
+                                {badge !== null && (
+                                  <span className="ml-2 rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                                    {badge}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              : NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active = route === item.path;
+                  const badge = badgeFor(item.path);
+                  return (
+                    <button
+                      key={item.path}
+                      type="button"
+                      onClick={() => navigate(item.path)}
+                      title={item.label}
+                      aria-label={item.label}
+                      aria-current={active ? 'page' : undefined}
+                      className={`group relative mx-auto flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                        active
+                          ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-200/70'
+                          : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                      }`}
+                    >
+                      <Icon className="h-[18px] w-[18px]" />
+                      {badge !== null && (
+                        <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-white px-1 font-mono text-[9px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                          {badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+          </nav>
+
+          <div className="border-t border-slate-200/60 p-2.5">
+            <button
+              type="button"
+              onClick={() => setSidebarExpanded((v) => !v)}
+              title={sidebarExpanded ? 'Compact icon rail' : 'Expand sidebar labels'}
+              aria-label={sidebarExpanded ? 'Compact icon rail' : 'Expand sidebar labels'}
+              className="flex min-h-[36px] w-full items-center justify-center gap-2 rounded-lg text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+            >
+              <PanelLeft className="h-4 w-4 shrink-0" />
+              {sidebarExpanded && <span>Compact rail</span>}
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Content Column */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Whisper-Quiet Seamless Top Bar (matches reference canvas) */}
+          <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200/70 bg-[#F5F6FA]/95 px-4 backdrop-blur-md sm:px-7">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-blue-700 lg:hidden">
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.3" aria-hidden="true">
+                  <path d="M4 8h16M4 16h16M8 4v16M16 4v16" strokeOpacity="0.3" />
+                  <path d="M6 12.5l4 4 8-9" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+              <div className="flex min-w-0 items-baseline gap-2 truncate">
+                <span className="truncate text-[13px] font-semibold text-slate-900">
+                  {overview?.plant.name ?? 'Tapti Precision Textiles'}
+                </span>
+                <span className="hidden shrink-0 text-xs text-slate-500 sm:inline">
+                  {overview?.plant.location ?? 'Surat, GJ'}
+                </span>
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="hidden text-xs text-slate-500 xl:inline">
+                Today, {nowLabel}
+              </span>
+
+              <span className="hidden items-center gap-1.5 rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 md:inline-flex">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                Live
+              </span>
+
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
                 aria-label="Search workspaces and actions"
-                className="hidden min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 xl:inline-flex"
+                className="hidden h-8 items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 lg:inline-flex"
               >
-                <Search className="h-3.5 w-3.5" />
-                <span>Quick Jump</span>
-                <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200">
-                  ⌘K
-                </kbd>
-              </button>
-
-              <button
-                type="button"
-                onClick={quickRunShadeAgent}
-                disabled={syncing}
-                className="hidden min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 md:inline-flex"
-              >
-                <Play className="h-3.5 w-3.5 text-blue-700" />
-                <span>Run RFT Agent</span>
+                <Search className="h-3.5 w-3.5 text-slate-400" />
+                <kbd className="font-mono text-[10px] text-slate-500">⌘K</kbd>
               </button>
 
               <button
                 type="button"
                 onClick={() => setCopilotOpen(true)}
                 aria-label="Open Ask TexRFT AI Copilot"
-                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-800 transition hover:bg-blue-100 sm:px-3"
+                className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E9EEFF] px-3 text-xs font-semibold text-blue-800 transition hover:bg-blue-100"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0" />
                 <span className="sm:hidden">Ask AI</span>
@@ -378,18 +408,28 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={quickRunShadeAgent}
+                disabled={syncing}
+                className="hidden h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200/80 bg-white px-3 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 md:inline-flex"
+              >
+                <Play className="h-3 w-3 text-slate-600" />
+                <span>Run agent</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setAuthOpen(true)}
                 aria-label="Sign in or switch mill role"
-                className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 ${
+                className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition ${
                   authUser
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                    : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                    ? 'border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50'
+                    : 'border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <Lock className="h-3.5 w-3.5 shrink-0" />
-                <span className="sm:hidden">{authUser ? authUser.name.split(' ')[0] : 'Sign In'}</span>
+                <Lock className="h-3 w-3 shrink-0 text-slate-500" />
+                <span className="sm:hidden">{authUser ? authUser.name.split(' ')[0] : 'Sign in'}</span>
                 <span className="hidden sm:inline">
-                  {authUser ? `${authUser.name.split(' ')[0]} · ${authUser.role}` : 'Sign In (RBAC)'}
+                  {authUser ? `${authUser.name.split(' ')[0]} · ${authUser.role}` : 'Sign in'}
                 </span>
               </button>
 
@@ -398,9 +438,9 @@ export default function App() {
                 onClick={refreshOverview}
                 title="Refresh live data"
                 aria-label="Refresh live data"
-                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
               >
-                <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-blue-700' : ''}`} />
+                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-blue-700' : ''}`} />
               </button>
             </div>
           </header>
@@ -445,7 +485,7 @@ export default function App() {
           )}
 
           {/* Spacious Routed Content */}
-          <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 sm:px-8 sm:py-8 lg:pb-12">
+          <main id="main-content" className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-5 pb-24 sm:px-7 sm:py-6 lg:pb-14">
             <Suspense
               fallback={
                 <div className="space-y-5 py-6">
@@ -600,6 +640,26 @@ export default function App() {
         onAuthChange={setAuthUser}
       />
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} items={commandItems} />
+
+      {/* Subtle Bottom Live Factory Pulse Bar (desktop) */}
+      <footer className="fixed right-0 bottom-0 left-0 z-20 hidden h-8 items-center overflow-hidden border-t border-slate-200/75 bg-white/95 text-[11px] text-slate-600 backdrop-blur-xs lg:flex">
+        <div className="flex shrink-0 items-center gap-1.5 border-r border-slate-200/75 bg-white px-3.5 font-medium text-slate-800">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+          Live
+        </div>
+        <div className="overflow-hidden whitespace-nowrap">
+          <div className="animate-ticker gap-10 px-4">
+            {[...(overview?.factory_pulse ?? []), ...(overview?.factory_pulse ?? [])].map(
+              (ev, idx) => (
+                <span key={`${ev.id}-${idx}`} className="inline-flex items-center gap-1.5">
+                  <span className="font-semibold text-slate-800">{ev.actor}</span>
+                  <span>{ev.message}</span>
+                </span>
+              )
+            )}
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
