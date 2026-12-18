@@ -629,3 +629,20 @@ def test_mill_onboarding_csv_import_and_demo_reset(client):
     users = client.get("/api/v1/auth/users", headers=owner_headers)
     assert users.status_code == 200
     assert len(users.json()["users"]) >= 5
+
+
+def test_mill_edge_installer_and_handover_kit(client):
+    sh = client.get("/api/v1/onboarding/edge-installer.sh")
+    assert sh.status_code == 200
+    assert "TEXRFT_API_URL=" in sh.text
+    assert "datacolor_qtx_watcher.py" in sh.text
+
+    ps1 = client.get("/api/v1/onboarding/edge-installer.ps1")
+    assert ps1.status_code == 200
+    assert "C:\\TexRFT-Edge" in ps1.text
+    assert "TALLY_XML_URL=" in ps1.text
+
+    md = client.get("/api/v1/onboarding/handover-checklist.md")
+    assert md.status_code == 200
+    assert "Day-1 Mill Pilot Go-Live" in md.text
+    assert "CLEAR_DEMO_DATA" in md.text

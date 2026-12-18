@@ -783,3 +783,139 @@ def reset_demo_data(
         }
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Step 3: Plug-and-Play Mill IT Edge Setup Installers & Day-1 Handover Kit
+# ---------------------------------------------------------------------------
+@router.get("/api/v1/onboarding/edge-installer.sh", response_class=PlainTextResponse)
+def download_linux_edge_installer(request: Request) -> PlainTextResponse:
+    base_url = _public_base_url(request)
+    conn = get_conn()
+    try:
+        cfg = get_runtime_security_config(conn)
+    finally:
+        conn.close()
+    script = f"""#!/usr/bin/env bash
+# TexRFT AI — Plug-and-Play Mill Edge Gateway Installer (Linux / Raspberry Pi)
+# Plant: {cfg['plant_name']} ({cfg['plant_location']})
+set -euo pipefail
+
+TEXRFT_URL="${{TEXRFT_URL:-{base_url}}}"
+TEXRFT_API_KEY="${{TEXRFT_API_KEY:-REPLACE_WITH_OWNER_SCOPED_API_KEY}}"
+QTX_WATCH_DIR="${{QTX_WATCH_DIR:-$HOME/datacolor_qtx_exports}}"
+INSTALL_DIR="${{INSTALL_DIR:-$HOME/texrft-edge}}"
+
+echo "==> Setting up TexRFT AI Edge Gateway in $INSTALL_DIR"
+mkdir -p "$INSTALL_DIR" "$QTX_WATCH_DIR"
+cat > "$INSTALL_DIR/.env.edge" <<EOF
+TEXRFT_API_URL=$TEXRFT_URL
+TEXRFT_API_KEY=$TEXRFT_API_KEY
+QTX_WATCH_DIR=$QTX_WATCH_DIR
+MQTT_BROKER_HOST=127.0.0.1
+MQTT_BROKER_PORT=1883
+TALLY_XML_URL=http://127.0.0.1:9000
+EOF
+
+echo "==> Verifying connectivity to $TEXRFT_URL/health"
+curl -fsS "$TEXRFT_URL/health" && echo ""
+echo "==> Edge config written to $INSTALL_DIR/.env.edge"
+echo "Next steps:"
+echo "  1. Replace TEXRFT_API_KEY in $INSTALL_DIR/.env.edge with a scoped key from /governance"
+echo "  2. Run: python3 edge_agents/datacolor_qtx_watcher.py --dir \"$QTX_WATCH_DIR\" --url \"$TEXRFT_URL\""
+echo "  3. Run: python3 data_engineering/mqtt_stream_worker.py"
+"""
+    return PlainTextResponse(
+        content=script,
+        media_type="text/x-shellscript",
+        headers={"Content-Disposition": 'attachment; filename="texrft-edge-setup.sh"'},
+    )
+
+
+@router.get("/api/v1/onboarding/edge-installer.ps1", response_class=PlainTextResponse)
+def download_windows_edge_installer(request: Request) -> PlainTextResponse:
+    base_url = _public_base_url(request)
+    conn = get_conn()
+    try:
+        cfg = get_runtime_security_config(conn)
+    finally:
+        conn.close()
+    script = f"""# TexRFT AI — Windows Mill PC Edge Setup (Datacolor .QTX + TallyPrime XML)
+# Plant: {cfg['plant_name']} ({cfg['plant_location']})
+$ErrorActionPreference = "Stop"
+
+$InstallDir = "C:\\TexRFT-Edge"
+$QtxDir = "C:\\Datacolor\\QTX_Exports"
+$TexrftUrl = "{base_url}"
+
+New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+New-Item -ItemType Directory -Force -Path $QtxDir | Out-Null
+
+@"
+TEXRFT_API_URL=$TexrftUrl
+TEXRFT_API_KEY=REPLACE_WITH_OWNER_SCOPED_API_KEY
+QTX_WATCH_DIR=$QtxDir
+TALLY_XML_URL=http://127.0.0.1:9000
+"@ | Set-Content -Path "$InstallDir\\.env.edge" -Encoding UTF8
+
+Write-Host "Checking live TexRFT AI server at $TexrftUrl/health ..."
+$health = Invoke-RestMethod -Uri "$TexrftUrl/health" -Method Get
+Write-Host "Connected! Service: $($health.service) | DB: $($health.database)"
+Write-Host "Config saved to $InstallDir\\.env.edge"
+Write-Host "Next: Paste your scoped API key from /governance into .env.edge and start datacolor_qtx_watcher.py."
+"""
+    return PlainTextResponse(
+        content=script,
+        media_type="text/plain",
+        headers={"Content-Disposition": 'attachment; filename="texrft-edge-setup.ps1"'},
+    )
+
+
+@router.get("/api/v1/onboarding/handover-checklist.md", response_class=PlainTextResponse)
+def download_handover_checklist(request: Request) -> PlainTextResponse:
+    base_url = _public_base_url(request)
+    conn = get_conn()
+    try:
+        cfg = get_runtime_security_config(conn)
+    finally:
+        conn.close()
+    doc = f"""# TexRFT AI — Day-1 Mill Pilot Go-Live & IT Handover Checklist
+
+- **Plant:** {cfg['plant_name']} ({cfg['plant_location']})
+- **Shift Profile:** {cfg['plant_shift']}
+- **Live Platform URL:** {base_url}
+- **API Docs (OpenAPI):** {base_url}/api/docs
+- **Native MCP Endpoint:** {base_url}/mcp
+
+---
+
+## Phase A — Security & Plant Identity (15 mins)
+- [ ] Sign in as **Plant Owner** and open `/governance`.
+- [ ] Set official **Plant Name**, **Location**, and **Active Shift**.
+- [ ] Enable **Production Mode** (hides demo quick-login buttons).
+- [ ] Check **Revoke default public demo MCP key** and generate a fresh scoped API key for Mill IT / Edge Agents.
+- [ ] Update Owner password via `/api/v1/auth/change-password` or Forgot/Reset Password flow.
+
+## Phase B — Team Onboarding (15 mins)
+- [ ] Invite **Master Dyer**, **QC Lead**, **Floor Supervisors**, and **Merchandisers** via **Invite Mill Team Member** in `/governance`.
+- [ ] Share 48-hour invite links (Email via ZeptoMail/SMTP or Copy Link via WhatsApp).
+- [ ] Confirm each role can sign in and only sees/executes permitted RBAC actions.
+
+## Phase C — Master Data Load (30 mins)
+- [ ] Clear sample demo records using **Clear Sample Demo Data** (`CLEAR_DEMO_DATA`).
+- [ ] Download CSV templates from `/governance` for `style_orders`, `raw_materials`, and `floor_lines`.
+- [ ] Export active buyer POs, fabric/trim cover, and active sewing/dye lines from Excel/Tally and upload via **Upload .CSV File**.
+- [ ] Verify `/` (Season Board), `/tna` (TNA Calendar), and `/floor` (Shop Floor) reflect real mill data.
+
+## Phase D — Floor Hardware, Alerts & ERP (Day 2–5)
+- [ ] Configure real WhatsApp Business / Telegram / SMTP alert channel in `/integrations` and click **Fire Test Alert**.
+- [ ] Run `texrft-edge-setup.ps1` (Windows Datacolor/Tally PC) or `texrft-edge-setup.sh` (Linux/Pi PLC gateway).
+- [ ] Drop a real `.QTX` file from Datacolor/X-Rite to verify automatic CIELAB ΔE ingestion in `/dyeing`.
+- [ ] Test TallyPrime XML (`http://127.0.0.1:9000`) or Odoo JSON sync in `/integrations`.
+- [ ] Install the PWA on supervisor phones (Chrome/Safari -> **Add to Home Screen**).
+"""
+    return PlainTextResponse(
+        content=doc,
+        media_type="text/markdown",
+        headers={"Content-Disposition": 'attachment; filename="TEXRFT_MILL_GOLIVE_CHECKLIST.md"'},
+    )
