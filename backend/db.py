@@ -2,12 +2,136 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+try:
+    import psycopg2
+    import psycopg2.extras
+except ImportError:  # pragma: no cover
+    psycopg2 = None  # type: ignore[assignment]
+
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "data" / "texrft.db"
+
+
+def _use_postgres() -> bool:
+    """Use PostgreSQL when DATABASE_URL is configured and TEXRFT_DB_PATH is not explicitly overriding to SQLite."""
+    if os.environ.get("TEXRFT_DB_PATH"):
+        return False
+    url = os.environ.get("DATABASE_URL", "").strip()
+    return url.startswith("postgres://") or url.startswith("postgresql://")
+
+
+def get_db_engine() -> str:
+    return "postgresql" if _use_postgres() else "sqlite"
+
+
+def _translate_sql_for_pg(sql: str) -> str:
+    """Translate SQLite DDL/placeholder syntax to PostgreSQL safely."""
+    out = re.sub(
+        r"\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b",
+        "SERIAL PRIMARY KEY",
+        sql,
+        flags=re.IGNORECASE,
+    )
+    # Convert ? placeholders to %s outside single-quoted string literals
+    res: list[str] = []
+    in_quote = False
+    i = 0
+    while i < len(out):
+        ch = out[i]
+        if ch == "'":
+            res.append(ch)
+            if in_quote and i + 1 < len(out) and out[i + 1] == "'":
+                res.append("'")
+                i += 2
+                continue
+            in_quote = not in_quote
+        elif ch == "?" and not in_quote:
+            res.append("%s")
+        else:
+            res.append(ch)
+        i += 1
+    return "".join(res)
+
+
+class _PgCompatCursor:
+    def __init__(self, raw_cur: Any):
+        self._cur = raw_cur
+
+    def execute(self, sql: str, params: Any = None) -> "_PgCompatCursor":
+        pg_sql = _translate_sql_for_pg(sql)
+        if params is None:
+            self._cur.execute(pg_sql)
+        else:
+            self._cur.execute(pg_sql, params)
+        return self
+
+    def executemany(self, sql: str, seq_of_params: Any) -> "_PgCompatCursor":
+        pg_sql = _translate_sql_for_pg(sql)
+        self._cur.executemany(pg_sql, seq_of_params)
+        return self
+
+    def executescript(self, script: str) -> "_PgCompatCursor":
+        for stmt in script.split(";"):
+            cleaned = stmt.strip()
+            if cleaned:
+                self.execute(cleaned)
+        return self
+
+    def fetchone(self) -> Any:
+        return self._cur.fetchone()
+
+    def fetchall(self) -> list[Any]:
+        return self._cur.fetchall()
+
+    @property
+    def rowcount(self) -> int:
+        return self._cur.rowcount
+
+    def close(self) -> None:
+        self._cur.close()
+
+
+class _PgCompatConnection:
+    def __init__(self, raw_conn: Any):
+        self._conn = raw_conn
+
+    def cursor(self) -> _PgCompatCursor:
+        return _PgCompatCursor(self._conn.cursor(cursor_factory=psycopg2.extras.DictCursor))
+
+    def execute(self, sql: str, params: Any = None) -> _PgCompatCursor:
+        cur = self.cursor()
+        return cur.execute(sql, params)
+
+    def executemany(self, sql: str, seq_of_params: Any) -> _PgCompatCursor:
+        cur = self.cursor()
+        return cur.executemany(sql, seq_of_params)
+
+    def executescript(self, script: str) -> _PgCompatCursor:
+        cur = self.cursor()
+        return cur.executescript(script)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+    def __enter__(self) -> "_PgCompatConnection":
+        return self
+
+    def __exit__(self, exc_type: Any, _exc: Any, _tb: Any) -> None:
+        if exc_type:
+            self.rollback()
+        else:
+            self.commit()
 
 
 def get_db_path() -> Path:
@@ -17,7 +141,15 @@ def get_db_path() -> Path:
     return DEFAULT_DB_PATH
 
 
-def get_conn() -> sqlite3.Connection:
+def get_conn() -> Any:
+    if _use_postgres():
+        if psycopg2 is None:
+            raise RuntimeError("psycopg2-binary is required when DATABASE_URL is set")
+        raw_url = os.environ["DATABASE_URL"].strip()
+        if raw_url.startswith("postgres://"):
+            raw_url = "postgresql://" + raw_url[len("postgres://") :]
+        raw_conn = psycopg2.connect(raw_url)
+        return _PgCompatConnection(raw_conn)
     db_path = get_db_path()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path), check_same_thread=False)

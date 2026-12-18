@@ -58,6 +58,7 @@ from backend.rft_engine import (
     run_named_agent,
 )
 from backend.scheduler import execute_scheduled_job, list_schedules, start_scheduler, stop_scheduler
+from backend.db import get_db_engine
 from backend.spectro_parser import parse_spectro_file
 from backend.floor_sme import router as floor_sme_router
 from backend.adapters import router as adapters_router
@@ -113,6 +114,7 @@ def health_check() -> dict[str, Any]:
         "status": "ok",
         "service": "texrft-ai",
         "version": "2.0.0-ga",
+        "database": get_db_engine(),
         "auth": "jwt+rbac+apikey",
         "mcp_endpoint": "/mcp",
         "api_docs": "/api/docs",
@@ -541,9 +543,10 @@ async def upload_spectro_file(
     conn = get_conn()
     try:
         for rec in parsed:
+            conn.execute("DELETE FROM dye_batches WHERE id = ?", (rec["id"],))
             conn.execute(
                 """
-                INSERT OR REPLACE INTO dye_batches VALUES (
+                INSERT INTO dye_batches VALUES (
                     ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
                 )
                 """,

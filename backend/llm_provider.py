@@ -44,7 +44,13 @@ def save_llm_config(payload: dict[str, Any]) -> dict[str, Any]:
     conn = get_conn()
     try:
         conn.execute(
-            "INSERT OR REPLACE INTO platform_settings (key, value_json, updated_at) VALUES (?,?,?)",
+            """
+            INSERT INTO platform_settings (key, value_json, updated_at)
+            VALUES (?,?,?)
+            ON CONFLICT (key) DO UPDATE SET
+                value_json = EXCLUDED.value_json,
+                updated_at = EXCLUDED.updated_at
+            """,
             ("llm_config", json.dumps(updated), _now_iso()),
         )
         conn.commit()
