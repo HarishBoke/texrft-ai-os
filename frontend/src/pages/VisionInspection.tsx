@@ -8,7 +8,7 @@ export function VisionInspection({ onGlobalRefresh }: { onGlobalRefresh: () => v
   const [rolls, setRolls] = useState<FabricRoll[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<'rolls' | 'scan'>('rolls');
+  const [tab, setTab] = useState<'rolls' | 'scan' | 'all'>('rolls');
 
   const [form, setForm] = useState({
     roll_code: 'RL-26-8849',
@@ -122,17 +122,18 @@ export function VisionInspection({ onGlobalRefresh }: { onGlobalRefresh: () => v
       <PageTabs
         ariaLabel="4-Point Vision views"
         active={tab}
-        onChange={(id) => setTab(id as 'rolls' | 'scan')}
+        onChange={(id) => setTab(id as 'rolls' | 'scan' | 'all')}
         tabs={[
           { id: 'rolls', label: `Inspected Fabric Rolls (${rolls.length})` },
           { id: 'scan', label: 'Scan New Roll (AI 4-Point)' },
+          { id: 'all', label: 'Show All' },
         ]}
       />
 
-      <div>
+      <div className={tab === 'all' ? 'grid grid-cols-1 gap-6 xl:grid-cols-12' : ''}>
         {/* Roll Grading Table */}
-        {tab === 'rolls' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        {(tab === 'rolls' || tab === 'all') && (
+        <div className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-xs ${tab === 'all' ? 'xl:col-span-8' : ''}`}>
           <div className="mb-4 flex items-center gap-2">
             <Eye className="h-4 w-4 text-blue-700" />
             <h2 className="text-base font-semibold text-slate-900">Inspected Fabric Rolls</h2>
@@ -224,10 +225,10 @@ export function VisionInspection({ onGlobalRefresh }: { onGlobalRefresh: () => v
         )}
 
         {/* Simulate Vision AI Scan */}
-        {tab === 'scan' && (
+        {(tab === 'scan' || tab === 'all') && (
         <form
           onSubmit={handleScan}
-          className="max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+          className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-xs ${tab === 'all' ? 'xl:col-span-4' : 'max-w-xl'}`}
         >
           <div className="mb-3 flex items-center gap-2">
             <ScanLine className="h-4 w-4 text-blue-700" />

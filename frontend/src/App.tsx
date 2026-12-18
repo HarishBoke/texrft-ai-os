@@ -22,6 +22,7 @@ import {
   ChevronDown,
   ChevronRight,
   PanelLeft,
+  Play,
   X,
 } from 'lucide-react';
 import { api, getStoredUser, type AuthUser } from './api/client';
@@ -100,11 +101,12 @@ export default function App() {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     Command: true,
     'Mill & Quality': true,
-    'Orders & Supply': false,
-    'AI & Platform': false,
+    'Orders & Supply': true,
+    'AI & Platform': true,
   });
   const [authUser, setAuthUser] = useState<AuthUser | null>(() => getStoredUser());
   const [syncing, setSyncing] = useState(false);
+  const [agentBanner, setAgentBanner] = useState<string | null>(null);
 
   const navigate = useCallback((path: string) => {
     if (window.location.pathname !== path) {
@@ -134,6 +136,23 @@ export default function App() {
       setSyncing(false);
     }
   }, []);
+
+  async function quickRunShadeAgent() {
+    setSyncing(true);
+    try {
+      const res = await api.runAgent('agent-shade');
+      setAgentBanner(`${res.agent_name}: ${res.summary}`);
+      await refreshOverview();
+      setTimeout(() => setAgentBanner(null), 6000);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setAgentBanner(msg);
+      if (msg.toLowerCase().includes('authentication required')) setAuthOpen(true);
+      setTimeout(() => setAgentBanner(null), 6000);
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   useEffect(() => {
     refreshOverview();
@@ -311,22 +330,26 @@ export default function App() {
                 <div className="flex items-center gap-1.5 truncate text-sm font-bold text-slate-900">
                   <span className="hidden text-xs font-medium text-slate-500 sm:inline">{currentGroup.title} /</span>
                   <span className="truncate">{currentNav.label}</span>
+                  <span className="hidden shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 md:inline-flex">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                    Live
+                  </span>
                 </div>
                 <div className="truncate text-xs text-slate-500">
-                  {overview?.plant.name ?? 'Tapti Precision Textiles & Garments'}
+                  {overview?.plant.name ?? 'Tapti Precision Textiles & Garments'} · {overview?.plant.shift ?? 'Shift A'}
                 </div>
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
                 aria-label="Search workspaces and actions"
-                className="hidden min-h-[38px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 md:inline-flex"
+                className="hidden min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 xl:inline-flex"
               >
                 <Search className="h-3.5 w-3.5" />
-                <span>Jump to…</span>
+                <span>Quick Jump</span>
                 <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200">
                   ⌘K
                 </kbd>
@@ -334,26 +357,40 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={quickRunShadeAgent}
+                disabled={syncing}
+                className="hidden min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 md:inline-flex"
+              >
+                <Play className="h-3.5 w-3.5 text-blue-700" />
+                <span>Run RFT Agent</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setCopilotOpen(true)}
                 aria-label="Open Ask TexRFT AI Copilot"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 transition hover:bg-blue-100"
+                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-800 transition hover:bg-blue-100 sm:px-3"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                <span>Ask AI</span>
+                <span className="sm:hidden">Ask AI</span>
+                <span className="hidden sm:inline">Ask TexRFT</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setAuthOpen(true)}
                 aria-label="Sign in or switch mill role"
-                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 ${
                   authUser
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                    : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                    : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
                 }`}
               >
                 <Lock className="h-3.5 w-3.5 shrink-0" />
-                <span>{authUser ? authUser.name.split(' ')[0] : 'Sign In'}</span>
+                <span className="sm:hidden">{authUser ? authUser.name.split(' ')[0] : 'Sign In'}</span>
+                <span className="hidden sm:inline">
+                  {authUser ? `${authUser.name.split(' ')[0]} · ${authUser.role}` : 'Sign In (RBAC)'}
+                </span>
               </button>
 
               <button
@@ -361,15 +398,54 @@ export default function App() {
                 onClick={refreshOverview}
                 title="Refresh live data"
                 aria-label="Refresh live data"
-                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
               >
                 <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-blue-700' : ''}`} />
               </button>
             </div>
           </header>
 
+          {/* Mobile / Tablet Quick Horizontal Section Strip */}
+          <nav
+            aria-label="Quick sections"
+            className="flex gap-1.5 overflow-x-auto border-b border-slate-200/80 bg-white px-3 py-2 lg:hidden"
+          >
+            {NAV_ITEMS.map((item) => {
+              const active = route === item.path;
+              return (
+                <button
+                  key={item.path}
+                  type="button"
+                  onClick={() => navigate(item.path)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-blue-700 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {agentBanner && (
+            <div className="flex items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-medium text-blue-900 sm:px-8">
+              <span>{agentBanner}</span>
+              <button
+                type="button"
+                onClick={() => setAgentBanner(null)}
+                aria-label="Dismiss agent message"
+                className="rounded-md p-1 text-blue-700 hover:bg-blue-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Spacious Routed Content */}
-          <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-8 sm:py-8 lg:pb-12">
+          <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 sm:px-8 sm:py-8 lg:pb-12">
             <Suspense
               fallback={
                 <div className="space-y-5 py-6">

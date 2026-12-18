@@ -27,7 +27,7 @@ export function DyeHouseRft({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [uploadMsg, setUploadMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
-  const [tab, setTab] = useState<'batches' | 'simulator'>('batches');
+  const [tab, setTab] = useState<'batches' | 'simulator' | 'all'>('batches');
 
   // Simulator state
   const [sim, setSim] = useState({
@@ -214,14 +214,15 @@ export function DyeHouseRft({
       <PageTabs
         ariaLabel="Dye-House views"
         active={tab}
-        onChange={(id) => setTab(id as 'batches' | 'simulator')}
+        onChange={(id) => setTab(id as 'batches' | 'simulator' | 'all')}
         tabs={[
           { id: 'batches', label: `Live Dye Batches (${batches.length})` },
           { id: 'simulator', label: 'AI Shade Simulator & RFT Curve' },
+          { id: 'all', label: 'Show All' },
         ]}
       />
 
-      {tab === 'batches' && (
+      {(tab === 'batches' || tab === 'all') && (
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <div>
@@ -335,7 +336,7 @@ export function DyeHouseRft({
       )}
 
       {/* Kubelka-Munk Simulator + RFT Journey Chart */}
-      {tab === 'simulator' && (
+      {(tab === 'simulator' || tab === 'all') && (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs xl:col-span-8">
           <div className="mb-4 flex items-center justify-between">

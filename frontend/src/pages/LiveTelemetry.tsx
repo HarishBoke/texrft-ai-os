@@ -49,7 +49,7 @@ export function LiveTelemetry({ onRequireAuth }: Props) {
   const [machines, setMachines] = useState<MachineFrame[]>([]);
   const [trend, setTrend] = useState<TrendPoint[]>([]);
   const [wsState, setWsState] = useState<'connecting' | 'live' | 'paused' | 'offline'>('connecting');
-  const [tab, setTab] = useState<'machines' | 'curve'>('machines');
+  const [tab, setTab] = useState<'machines' | 'curve' | 'all'>('machines');
   const [streamedTotal, setStreamedTotal] = useState(0);
   const [anomaliesTotal, setAnomaliesTotal] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
@@ -221,14 +221,15 @@ export function LiveTelemetry({ onRequireAuth }: Props) {
       <PageTabs
         ariaLabel="Live telemetry views"
         active={tab}
-        onChange={(id) => setTab(id as 'machines' | 'curve')}
+        onChange={(id) => setTab(id as 'machines' | 'curve' | 'all')}
         tabs={[
           { id: 'machines', label: `Live Machines (${machines.length})` },
           { id: 'curve', label: 'JET-01 Telemetry Curve' },
+          { id: 'all', label: 'Show All' },
         ]}
       />
 
-      {tab === 'curve' && (
+      {(tab === 'curve' || tab === 'all') && (
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -258,7 +259,7 @@ export function LiveTelemetry({ onRequireAuth }: Props) {
       )}
 
       {/* Live 6-Machine Grid */}
-      {tab === 'machines' && (
+      {(tab === 'machines' || tab === 'all') && (
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {machines.map((m) => (
           <div

@@ -27,7 +27,7 @@ export function ShopFloor({ onGlobalRefresh }: { onGlobalRefresh: () => void }) 
   const [kindFilter, setKindFilter] = useState('All');
   const [busyLine, setBusyLine] = useState<string | null>(null);
   const [logOpen, setLogOpen] = useState(false);
-  const [tab, setTab] = useState<'lines' | 'charts' | 'pareto'>('lines');
+  const [tab, setTab] = useState<'lines' | 'charts' | 'pareto' | 'all'>('lines');
   const [defectForm, setDefectForm] = useState({
     line_id: 'L-S2',
     defect_type: 'Seam leakage (tape lift)',
@@ -162,15 +162,16 @@ export function ShopFloor({ onGlobalRefresh }: { onGlobalRefresh: () => void }) 
       <PageTabs
         ariaLabel="Shop floor views"
         active={tab}
-        onChange={(id) => setTab(id as 'lines' | 'charts' | 'pareto')}
+        onChange={(id) => setTab(id as 'lines' | 'charts' | 'pareto' | 'all')}
         tabs={[
           { id: 'lines', label: `Lines & Machines (${data.lines.length})` },
           { id: 'charts', label: 'Efficiency & DHU Charts' },
           { id: 'pareto', label: 'Defect Pareto & AI Root Cause' },
+          { id: 'all', label: 'Show All' },
         ]}
       />
 
-      {tab === 'charts' && (
+      {(tab === 'charts' || tab === 'all') && (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-5">
           <h3 className="text-sm font-semibold text-slate-900">Efficiency by Line vs Target</h3>
@@ -215,7 +216,7 @@ export function ShopFloor({ onGlobalRefresh }: { onGlobalRefresh: () => void }) 
       )}
 
       {/* Defect Pareto with AI Root Cause */}
-      {tab === 'pareto' && (
+      {(tab === 'pareto' || tab === 'all') && (
       <div className="rounded-2xl border border-slate-200 bg-white p-6">
         <div className="mb-3 flex items-center gap-2">
           <Activity className="h-4 w-4 text-blue-700" />
@@ -252,7 +253,7 @@ export function ShopFloor({ onGlobalRefresh }: { onGlobalRefresh: () => void }) 
       )}
 
       {/* Lines & Machines Table */}
-      {tab === 'lines' && (
+      {(tab === 'lines' || tab === 'all') && (
       <div className="rounded-2xl border border-slate-200 bg-white p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-slate-900">Lines &amp; Machines</h2>
