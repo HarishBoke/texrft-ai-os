@@ -584,3 +584,48 @@ def test_pilot_security_hardening_invites_and_password_reset(client):
         headers={"X-API-Key": "texrft_live_demo_rft_key_2026"},
     )
     assert mcp_blocked.status_code == 401
+
+
+def test_mill_onboarding_csv_import_and_demo_reset(client):
+    owner_headers = _login_headers(client, "jignesh@taptitextiles.in")
+
+    # 1. Download CSV templates
+    for entity in ("style_orders", "raw_materials", "floor_lines"):
+        tpl = client.get(f"/api/v1/onboarding/template/{entity}.csv")
+        assert tpl.status_code == 200
+        assert "," in tpl.text
+
+    # 2. Import real mill Style Order via CSV upload
+    csv_orders = (
+        "style_code,style_name,buyer,buyer_city,season,order_qty,ex_factory_date,days_to_dispatch,order_value_inr\n"
+        "TP-99,TP-99 Supima Polo,Nordic Apparel,Mumbai,SS26,4500,25 Feb,20,2250000\n"
+    )
+    imp = client.post(
+        "/api/v1/onboarding/import/style_orders",
+        files={"file": ("orders.csv", csv_orders.encode("utf-8"), "text/csv")},
+        data={"replace_existing": "false"},
+        headers=owner_headers,
+    )
+    assert imp.status_code == 200
+    assert imp.json()["imported"] == 1
+
+    # 3. Safe demo reset requires exact confirmation string
+    bad = client.post(
+        "/api/v1/onboarding/reset-demo-data",
+        json={"confirmation": "WRONG"},
+        headers=owner_headers,
+    )
+    assert bad.status_code == 400
+
+    ok = client.post(
+        "/api/v1/onboarding/reset-demo-data",
+        json={"confirmation": "CLEAR_DEMO_DATA"},
+        headers=owner_headers,
+    )
+    assert ok.status_code == 200
+    assert ok.json()["cleared"]["style_orders"] >= 1
+
+    # Users must remain intact after demo reset
+    users = client.get("/api/v1/auth/users", headers=owner_headers)
+    assert users.status_code == 200
+    assert len(users.json()["users"]) >= 5

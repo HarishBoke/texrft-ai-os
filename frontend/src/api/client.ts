@@ -538,6 +538,47 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ token, new_password }),
     }),
+
+  // Step 2: Mill Master Data Onboarding & CSV Bulk Import
+  importMasterCsv: async (
+    entity: 'style_orders' | 'raw_materials' | 'floor_lines',
+    file: File,
+    replaceExisting = false
+  ) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('replace_existing', String(replaceExisting));
+    const token = getStoredToken();
+    const res = await fetch(`/api/v1/onboarding/import/${entity}`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      let detail = text;
+      try {
+        const parsed = JSON.parse(text);
+        detail = parsed.detail || text;
+      } catch {
+        /* ignore */
+      }
+      throw new Error(detail || `HTTP ${res.status}`);
+    }
+    return JSON.parse(text) as {
+      status: string;
+      entity: string;
+      imported: number;
+      skipped: number;
+      errors: string[];
+    };
+  },
+
+  resetDemoData: (confirmation: string) =>
+    request<{ status: string; message: string; cleared: Record<string, number> }>(
+      '/api/v1/onboarding/reset-demo-data',
+      { method: 'POST', body: JSON.stringify({ confirmation }) }
+    ),
 };
 
 export function formatInr(amount: number): string {

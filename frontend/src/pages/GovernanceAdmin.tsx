@@ -12,6 +12,8 @@ import {
   Mail,
   Copy,
   Lock,
+  Upload,
+  Download,
 } from 'lucide-react';
 import { api } from '../api/client';
 
@@ -34,6 +36,10 @@ export function GovernanceAdmin({ onRequireAuth }: { onRequireAuth: () => void }
   });
   const [inviteForm, setInviteForm] = useState({ name: '', email: '', role: 'floor_supervisor' });
   const [latestInviteUrl, setLatestInviteUrl] = useState<string | null>(null);
+  const [importEntity, setImportEntity] = useState<'style_orders' | 'raw_materials' | 'floor_lines'>('style_orders');
+  const [replaceExisting, setReplaceExisting] = useState(false);
+  const [resetConfirm, setResetConfirm] = useState('');
+  const [importing, setImporting] = useState(false);
 
   async function load() {
     const [u, k, a, s, cfg] = await Promise.all([
@@ -134,6 +140,41 @@ export function GovernanceAdmin({ onRequireAuth }: { onRequireAuth: () => void }
       setLatestInviteUrl(res.invite_url);
       setNotice(`Invite created for ${res.email} (${res.role}) via ${String(res.email_delivery.provider || 'link')}.`);
       setInviteForm({ name: '', email: '', role: 'floor_supervisor' });
+      await load();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      if (msg.toLowerCase().includes('authentication required')) onRequireAuth();
+    }
+  }
+
+  async function handleCsvUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImporting(true);
+    setError(null);
+    try {
+      const res = await api.importMasterCsv(importEntity, file, replaceExisting);
+      const errSuffix = res.errors.length > 0 ? ` (${res.errors[0]})` : '';
+      setNotice(`Imported ${res.imported} row(s) into ${res.entity} · skipped ${res.skipped}${errSuffix}`);
+      await load();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      if (msg.toLowerCase().includes('authentication required')) onRequireAuth();
+    } finally {
+      setImporting(false);
+      e.target.value = '';
+    }
+  }
+
+  async function handleResetDemo(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const res = await api.resetDemoData(resetConfirm);
+      setNotice(res.message);
+      setResetConfirm('');
       await load();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -323,6 +364,80 @@ export function GovernanceAdmin({ onRequireAuth }: { onRequireAuth: () => void }
               </button>
             </div>
           )}
+        </form>
+      </div>
+
+      {/* Step 2: Mill Master Data Onboarding & CSV Bulk Import */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs xl:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Upload className="h-4 w-4 text-slate-700" />
+              <h2 className="text-sm font-semibold text-slate-900">Mill Master Data Onboarding (CSV / Excel Export)</h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['style_orders', 'raw_materials', 'floor_lines'] as const).map((tpl) => (
+                <a
+                  key={tpl}
+                  href={`/api/v1/onboarding/template/${tpl}.csv`}
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <Download className="h-3 w-3 text-slate-500" />
+                  {tpl.replace('_', ' ')} template
+                </a>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <select
+              value={importEntity}
+              onChange={(e) => setImportEntity(e.target.value as 'style_orders' | 'raw_materials' | 'floor_lines')}
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 font-medium text-slate-800"
+            >
+              <option value="style_orders">Style Orders (Buyer POs &amp; TNA)</option>
+              <option value="raw_materials">Raw Materials &amp; Fabric Cover</option>
+              <option value="floor_lines">Shop-Floor Lines &amp; Machines</option>
+            </select>
+            <label className="inline-flex items-center gap-2 text-slate-700">
+              <input
+                type="checkbox"
+                checked={replaceExisting}
+                onChange={(e) => setReplaceExisting(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              Replace existing rows (Owner only)
+            </label>
+            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 font-medium text-slate-800 transition hover:bg-slate-50">
+              <Upload className="h-3.5 w-3.5 text-slate-500" />
+              {importing ? 'Importing…' : 'Upload .CSV File'}
+              <input type="file" accept=".csv,text/csv" onChange={handleCsvUpload} disabled={importing} className="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleResetDemo}
+          className="space-y-3 rounded-2xl border border-rose-200/80 bg-white p-5 shadow-2xs xl:col-span-4"
+        >
+          <div className="text-sm font-semibold text-slate-900">Clear Sample Demo Data</div>
+          <p className="text-xs text-slate-500">
+            Removes sample orders, dye batches, rolls, and lines before live mill go-live. Preserves users, API keys, and audit logs.
+          </p>
+          <div className="flex gap-2">
+            <input
+              value={resetConfirm}
+              onChange={(e) => setResetConfirm(e.target.value)}
+              placeholder="Type CLEAR_DEMO_DATA"
+              className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900"
+            />
+            <button
+              type="submit"
+              disabled={resetConfirm.trim() !== 'CLEAR_DEMO_DATA'}
+              className="h-9 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-40"
+            >
+              Clear
+            </button>
+          </div>
         </form>
       </div>
 

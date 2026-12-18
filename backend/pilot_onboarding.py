@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import csv
+import io
 import json
 import os
 import secrets
@@ -9,6 +11,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import File, Form, UploadFile
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from backend.auth import (
@@ -456,5 +460,326 @@ def change_password(
         )
         conn.commit()
         return {"status": "ok", "message": "Password changed successfully."}
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Step 2: Mill Master Data Onboarding, CSV Bulk Import & Safe Demo Data Reset
+# ---------------------------------------------------------------------------
+CSV_TEMPLATES: dict[str, tuple[list[str], list[str]]] = {
+    "style_orders": (
+        [
+            "style_code",
+            "style_name",
+            "buyer",
+            "buyer_city",
+            "season",
+            "order_qty",
+            "ex_factory_date",
+            "days_to_dispatch",
+            "order_value_inr",
+        ],
+        [
+            "KN-41",
+            "KN-41 Organic Crew Tee",
+            "Nordic Basics",
+            "Bengaluru",
+            "SS26",
+            "5000",
+            "18 Feb",
+            "24",
+            "1850000",
+        ],
+    ),
+    "raw_materials": (
+        [
+            "name",
+            "category",
+            "unit",
+            "free_stock",
+            "allocated_stock",
+            "days_of_cover",
+            "lead_time_days",
+            "impacted_styles",
+            "supplier",
+        ],
+        [
+            "30s Combed Cotton Single Jersey 180 GSM",
+            "Fabric",
+            "kg",
+            "1400",
+            "2600",
+            "6.5",
+            "12",
+            "KN-41",
+            "Tiruppur Knit Mills",
+        ],
+    ),
+    "floor_lines": (
+        [
+            "name",
+            "kind",
+            "supervisor",
+            "operators",
+            "running_style",
+            "efficiency_pct",
+            "target_pct",
+            "dhu_pct",
+        ],
+        [
+            "Stitch Line 4 — Knits",
+            "Stitch",
+            "Suresh Yadav",
+            "26",
+            "KN-41",
+            "78.5",
+            "75.0",
+            "1.8",
+        ],
+    ),
+}
+
+
+class ResetDemoRequest(BaseModel):
+    confirmation: str = Field(..., min_length=4)
+
+
+@router.get("/api/v1/onboarding/template/{entity}.csv", response_class=PlainTextResponse)
+def download_onboarding_template(entity: str) -> PlainTextResponse:
+    if entity not in CSV_TEMPLATES:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Unknown template '{entity}'. Valid: {sorted(CSV_TEMPLATES.keys())}",
+        )
+    headers, sample = CSV_TEMPLATES[entity]
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(headers)
+    writer.writerow(sample)
+    return PlainTextResponse(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="texrft_{entity}_template.csv"'},
+    )
+
+
+def _default_milestones_json() -> str:
+    return json.dumps(
+        [
+            {"name": "PO", "status": "done"},
+            {"name": "Fabric", "status": "active"},
+            {"name": "Lab Dip RFT", "status": "pending"},
+            {"name": "Cutting", "status": "pending"},
+            {"name": "Stitching", "status": "pending"},
+            {"name": "Finishing", "status": "pending"},
+            {"name": "QC", "status": "pending"},
+            {"name": "Packing", "status": "pending"},
+            {"name": "Dispatch", "status": "pending"},
+        ]
+    )
+
+
+@router.post("/api/v1/onboarding/import/{entity}")
+async def import_master_csv(
+    entity: str,
+    file: Optional[UploadFile] = File(default=None),
+    csv_text: Optional[str] = Form(default=None),
+    replace_existing: bool = Form(default=False),
+    user: dict[str, Any] = Depends(require_roles("owner", "merchandiser")),
+) -> dict[str, Any]:
+    if entity not in CSV_TEMPLATES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported import entity '{entity}'. Valid: {sorted(CSV_TEMPLATES.keys())}",
+        )
+    raw_text = ""
+    if file is not None:
+        raw_bytes = await file.read()
+        raw_text = raw_bytes.decode("utf-8-sig", errors="replace")
+    elif csv_text:
+        raw_text = csv_text
+    else:
+        raise HTTPException(status_code=400, detail="Provide a .csv file or csv_text form field.")
+
+    reader = csv.DictReader(io.StringIO(raw_text.strip()))
+    if not reader.fieldnames:
+        raise HTTPException(status_code=400, detail="CSV file has no header row.")
+
+    conn = get_conn()
+    imported = 0
+    skipped = 0
+    errors: list[str] = []
+    try:
+        if replace_existing:
+            if user["role"] != "owner":
+                raise HTTPException(status_code=403, detail="Only Plant Owner can replace existing master data.")
+            conn.execute(f"DELETE FROM {entity}")
+
+        for idx, row in enumerate(reader, start=2):
+            clean = {str(k).strip().lower(): (v or "").strip() for k, v in row.items() if k is not None}
+            try:
+                if entity == "style_orders":
+                    code = clean.get("style_code", "")
+                    name = clean.get("style_name", "")
+                    buyer = clean.get("buyer", "")
+                    if not code or not name or not buyer:
+                        raise ValueError("style_code, style_name, and buyer are required")
+                    qty = max(1, int(float(clean.get("order_qty") or 1000)))
+                    days = int(float(clean.get("days_to_dispatch") or 21))
+                    val = int(float(clean.get("order_value_inr") or qty * 350))
+                    pcs_per_ctn = 50
+                    ctns = max(1, (qty + pcs_per_ctn - 1) // pcs_per_ctn)
+                    oid = f"ord-{code.lower().replace(' ', '-')}-{uuid.uuid4().hex[:6]}"
+                    conn.execute(
+                        """
+                        INSERT INTO style_orders (
+                            id, style_code, style_name, buyer, buyer_city, season,
+                            order_qty, cut_qty, stitched_qty, finished_qty, packed_qty,
+                            cartons_packed, cartons_total, pcs_per_carton, ex_factory_date,
+                            days_to_dispatch, next_milestone, milestone_delay_days, slack_days,
+                            dye_rft_score, fabric_4pt_score, inline_dhu, aql_status,
+                            lr_eway, order_value_inr, milestones_json
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0, ?, ?, ?, ?, 'Fabric', 0, 2, 95.0, 14.0, 1.5, 'Pending', 'Pending', ?, ?)
+                        """,
+                        (
+                            oid,
+                            code,
+                            name,
+                            buyer,
+                            clean.get("buyer_city") or "India",
+                            clean.get("season") or "SS26",
+                            qty,
+                            ctns,
+                            pcs_per_ctn,
+                            clean.get("ex_factory_date") or "TBD",
+                            days,
+                            val,
+                            _default_milestones_json(),
+                        ),
+                    )
+                elif entity == "raw_materials":
+                    name = clean.get("name", "")
+                    if not name:
+                        raise ValueError("name is required")
+                    cover = float(clean.get("days_of_cover") or 10)
+                    lt = int(float(clean.get("lead_time_days") or 10))
+                    risk = "Critical" if cover < lt * 0.5 else ("High" if cover < lt else "Low")
+                    mid = f"mat-{uuid.uuid4().hex[:8]}"
+                    conn.execute(
+                        """
+                        INSERT INTO raw_materials (
+                            id, name, category, unit, free_stock, allocated_stock,
+                            days_of_cover, lead_time_days, impacted_styles, supplier, rush_rework_risk
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            mid,
+                            name,
+                            clean.get("category") or "Fabric",
+                            clean.get("unit") or "m",
+                            float(clean.get("free_stock") or 0),
+                            float(clean.get("allocated_stock") or 0),
+                            cover,
+                            lt,
+                            clean.get("impacted_styles") or "—",
+                            clean.get("supplier") or "Mill Supplier",
+                            risk,
+                        ),
+                    )
+                elif entity == "floor_lines":
+                    name = clean.get("name", "")
+                    if not name:
+                        raise ValueError("name is required")
+                    eff = float(clean.get("efficiency_pct") or 75.0)
+                    tgt = float(clean.get("target_pct") or 75.0)
+                    dhu = float(clean.get("dhu_pct") or 1.8)
+                    status = "On Target" if eff >= tgt and dhu <= 2.5 else "Watch"
+                    lid = f"line-{uuid.uuid4().hex[:8]}"
+                    conn.execute(
+                        """
+                        INSERT INTO floor_lines (
+                            id, name, kind, supervisor, operators, running_style,
+                            efficiency_pct, target_pct, dhu_pct, pieces_today, status
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                        """,
+                        (
+                            lid,
+                            name,
+                            clean.get("kind") or "Stitch",
+                            clean.get("supervisor") or "Shift Supervisor",
+                            int(float(clean.get("operators") or 20)),
+                            clean.get("running_style") or "—",
+                            eff,
+                            tgt,
+                            dhu,
+                            status,
+                        ),
+                    )
+                imported += 1
+            except Exception as exc:
+                skipped += 1
+                errors.append(f"Row {idx}: {exc}")
+
+        record_audit(
+            conn,
+            user,
+            "onboarding.csv.import",
+            entity,
+            f"rows:{imported}",
+            f"Imported {imported} row(s) into {entity} (skipped={skipped}, replace={replace_existing})",
+        )
+        conn.commit()
+        return {
+            "status": "ok",
+            "entity": entity,
+            "imported": imported,
+            "skipped": skipped,
+            "replace_existing": replace_existing,
+            "errors": errors[:10],
+        }
+    finally:
+        conn.close()
+
+
+@router.post("/api/v1/onboarding/reset-demo-data")
+def reset_demo_data(
+    body: ResetDemoRequest,
+    user: dict[str, Any] = Depends(require_roles("owner")),
+) -> dict[str, Any]:
+    if body.confirmation.strip() != "CLEAR_DEMO_DATA":
+        raise HTTPException(
+            status_code=400,
+            detail="Confirmation mismatch. Type exact string 'CLEAR_DEMO_DATA' to clear sample mill records.",
+        )
+    conn = get_conn()
+    cleared: dict[str, int] = {}
+    try:
+        for tbl in (
+            "style_orders",
+            "raw_materials",
+            "dye_batches",
+            "fabric_rolls",
+            "floor_lines",
+            "approvals",
+            "factory_pulse",
+        ):
+            cnt = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
+            conn.execute(f"DELETE FROM {tbl}")
+            cleared[tbl] = int(cnt)
+        record_audit(
+            conn,
+            user,
+            "onboarding.demo.reset",
+            "database",
+            "operational_tables",
+            f"Cleared demo operational tables: {cleared}",
+        )
+        conn.commit()
+        return {
+            "status": "ok",
+            "message": "Demo operational data cleared. Users, API keys, plant settings, and audit logs were preserved.",
+            "cleared": cleared,
+        }
     finally:
         conn.close()
